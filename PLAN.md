@@ -1,0 +1,142 @@
+# PLAN — Nebula+
+
+Ordre : Serum 2 de bout en bout (phases 0 à 5), puis Vital (phase 6), puis le partage (phase 7).
+Chaque phase se termine quand tous ses critères « Terminée quand » sont remplis.
+
+---
+
+## Phase 0 — Faisabilité Serum 2 (go / no-go)
+**But :** prouver qu'on peut transformer un .SerumPreset en audio sans FL Studio. Tout le reste en dépend.
+
+1. Mise en place : `git init`, .gitignore (data/, .venv/, __pycache__, *.wav, *.flac),
+   .venv, config.toml, NOTES.md vide.
+2. Inventaire de l'environnement, en lecture seule : architecture du Mac, version de Python,
+   présence de Serum2.vst3 / Serum2.component, emplacement réel des presets Serum 2,
+   contenu de fl_templates/ et de data/sample/serum2/.
+3. Décodeur : lire 5 .SerumPreset (format dans RESEARCH.md) et afficher les métadonnées
+   de l'en-tête JSON (nom, auteur, tags, description…). Noter la liste des clés dans NOTES.md.
+4. Hôte : charger Serum 2, appliquer un preset, rendre de l'audio. Ordre d'essai :
+   a. DawDreamer + VST3, avec l'état découpé processeur / contrôleur (voir RESEARCH.md, serum2vital)
+   b. pedalboard + VST3 (`raw_state`)
+   c. les mêmes avec la version AU
+   d. en dernier recours : les programmes que le plugin expose à l'hôte
+   Consigner chaque essai dans NOTES.md, y compris les échecs.
+5. Protocole de rendu v0 (dans config.toml) : 44,1 kHz stéréo, tempo hôte 120 BPM,
+   1 s de chauffe après chargement de l'état (rendue puis jetée), puis note C3 (MIDI 48),
+   vélocité 100, tenue 2 s, puis 2 s de relâchement.
+6. Rendre l'init + 5 presets variés de data/sample/serum2/ (une basse, un lead, un pad,
+   un pluck, un FX). Mesurer le temps par preset.
+7. Rapport data/reports/phase0.html : un lecteur audio par preset, niveau RMS et crête,
+   distance spectrale entre les rendus.
+
+**Terminée quand :**
+- aucun rendu muet (RMS > −60 dBFS) ;
+- les 5 rendus diffèrent nettement entre eux et de l'init ;
+- l'utilisateur a comparé à l'oreille avec les mêmes presets dans FL et valide ;
+- la méthode retenue et le temps moyen par preset sont écrits dans NOTES.md.
+
+**Si ça échoue :** s'arrêter, résumer ce qui a été essayé et proposer des alternatives. Ne pas passer à la phase 1.
+
+---
+
+## Phase 1 — Index Serum 2
+1. Scanner récursivement tous les .SerumPreset (Factory, User, packs) → table `presets`
+   (id, plugin, path, sha1, mtime, name, author, pack, folder, tags, description,
+   category_raw, category, category_source, status).
+2. Type normalisé parmi : bass, lead, pad, pluck, keys, fx, perc, seq, chord, other.
+   Déduit dans l'ordre : tags, puis dossiers, puis mots du nom (règles testées avec pytest).
+   `category_source` = tag | folder | name | none.
+3. Mise à jour incrémentale : on ne retraite que ce qui est nouveau ou modifié (sha1/mtime).
+   Les presets supprimés passent en statut `missing`.
+
+**Terminée quand :** les ~1 660 presets sont listés, avec un rapport du nombre par type
+(et combien sans type), et des tests sur le décodeur et les règles de type.
+
+---
+
+## Phase 2 — Rendu de toute la bibliothèque Serum 2
+1. Pool de processus (nombre de cœurs − 1). Chaque worker charge Serum 2 une seule fois et
+   enchaîne les presets. Timeout de 30 s par preset. Reprise sur interruption.
+2. Sortie : FLAC dans data/renders/serum2/<id>.flac, loudness normalisé (cible −18 LUFS
+   ou RMS équivalent), même protocole que la phase 0.
+3. Contrôles automatiques : muet, saturé, quasi identique à l'init → statut + raison en base.
+4. Lancer d'abord 50 presets, extrapoler la durée totale, puis demander le feu vert.
+
+**Terminée quand :** au moins 97 % des presets sont rendus correctement, avec la liste des
+échecs et leur raison. Durée réelle notée dans NOTES.md.
+
+---
+
+## Phase 3 — Carte
+1. Embedding CLAP audio pour chaque rendu → data/embeddings/serum2.npy + table de correspondance.
+2. Quelques descripteurs simples en plus (brillance, attaque, longueur du sustain), pour pouvoir
+   expliquer pourquoi deux presets sont proches.
+3. Projection 2D par UMAP (distance cosinus), paramètres dans config.toml, positions en base.
+4. Voisins : les k plus proches dans l'espace d'embedding complet (pas sur la carte 2D).
+5. Type manquant : classification zéro-shot CLAP texte ↔ audio, `category_source = guessed`.
+6. Recherche texte : embedding CLAP de la requête → presets les plus proches.
+7. Rapport data/reports/map.html : nuage interactif coloré par type, écoute au clic,
+   voisins affichés.
+
+**Terminée quand :** sur 10 presets tirés au hasard, l'utilisateur juge à l'oreille que les
+voisins se ressemblent, et les grandes familles (basses, pads, plucks…) forment des zones visibles.
+
+---
+
+## Phase 4 — App
+Fenêtre PySide6 + pyqtgraph qui s'ouvre en moins de 2 s (tout est précalculé) :
+- carte avec déplacement et zoom, mini-vue d'ensemble, couleurs par type avec légende ;
+- clic = sélection + écoute ; Maj + survol = écoute au survol ; volume réglable ;
+- panneau « Proches de » avec navigation aux flèches ;
+- filtres plugin / type / pack ; recherche par nom ou tag ; recherche texte CLAP ;
+- favoris ; fenêtre « toujours au premier plan » (épingle) ;
+- glisser un preset hors de l'app (QDrag avec l'URL du fichier) et « Afficher dans le Finder ».
+
+**Terminée quand :** l'utilisateur s'en est servi pendant une vraie session dans FL et liste
+ce qui manque.
+
+---
+
+## Phase 5 — Envoi vers FL Studio
+5a. Glisser un .SerumPreset depuis l'app sur la fenêtre de Serum 2 ouverte dans FL :
+    l'utilisateur teste, on note le résultat.
+5b. Génération de .fst :
+    1. Analyser les modèles de fl_templates/ (même format d'événements que les .flp, voir
+       PyFLP) et repérer le bloc d'état du plugin.
+    2. Comparer ce bloc à l'état produit par l'hôte de la phase 0 pour le même preset.
+    3. Générer des .fst pour 3 presets → l'utilisateur les glisse dans le Channel Rack.
+    4. Si ça marche : bouton « Ouvrir dans FL » qui génère le .fst à la demande, et option
+       d'export en lot dans un sous-dossier « Nebula+ » des Plugin presets de FL. C'est la
+       seule écriture autorisée hors de data/, et seulement après accord explicite.
+
+**Terminée quand :** glisser un preset depuis l'app crée dans FL un canal Serum 2 avec le bon son.
+
+---
+
+## Phase 6 — Vital
+1. adapters/vital.py : un .vital est du JSON (author, preset_style, comments, macros…).
+2. Même test que la phase 0 sur 5 presets (injection d'état + écoute), puis rendu des ~200 presets.
+3. Fusion dans la même carte (UMAP recalculé sur l'ensemble). « Proches de » mélange les deux synthés.
+4. Plan B si l'état ne s'injecte pas : Vital est open source (GPLv3), on peut compiler un moteur
+   de rendu à partir des sources. Demander avant de partir là-dessus.
+
+**Terminée quand :** les presets Vital sont sur la carte et les voisins entre les deux synthés
+sont pertinents à l'oreille.
+
+---
+
+## Phase 7 — Partage
+App .app empaquetée, premier lancement guidé (choix des dossiers puis analyse), README,
+licence, dépôt GitHub. Aucune donnée sous licence dans le dépôt ni dans l'app.
+
+---
+
+## État
+- Phase 0 : terminée le 2026-12-11 (go). DawDreamer + VST3, environ 0,7 s par preset. Reste à décider : le sort des 626 `.fxp` (voir NOTES.md)
+- Phase 1 : à faire
+- Phase 2 : à faire
+- Phase 3 : à faire
+- Phase 4 : à faire
+- Phase 5 : à faire
+- Phase 6 : à faire
+- Phase 7 : à faire

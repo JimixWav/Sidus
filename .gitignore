@@ -1,0 +1,16 @@
+# Licensed content: presets, renders, embeddings, database
+data/
+*.wav
+*.flac
+*.SerumPreset
+*.fxp
+*.vital
+# FL Studio templates embed plugin state derived from licensed presets
+fl_templates/
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+# macOS
+.DS_Store

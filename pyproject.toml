@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nebula-plus"
+version = "0.0.1"
+description = "Sound map of third-party synth presets for FL Studio"
+requires-python = ">=3.12,<3.15"
+dependencies = ["cbor2", "dawdreamer", "numpy", "scipy", "soundfile", "zstandard"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["plugin: loads the real Serum 2 plugin in a subprocess"]

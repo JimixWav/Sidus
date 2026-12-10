@@ -1,0 +1,32 @@
+# Nebula+ settings. Paths confirmed on 2026-12-11 (phase 0).
+
+[paths]
+data = "data"
+fl_templates = "fl_templates"
+
+[serum2]
+vst3 = "/Library/Audio/Plug-Ins/VST3/Serum2.vst3"
+au = "/Library/Audio/Plug-Ins/Components/Serum2.component"
+presets = "/Library/Audio/Presets/Xfer Records/Serum 2 Presets/Presets"
+# 2.1.5, VST3 and AU, universal binary (x86_64 + arm64)
+
+# Directories the render subprocess may never write to (enforced by sandbox-exec).
+[safety]
+read_only = [
+    "/Library/Audio",
+    "~/Library/Audio",
+    "~/Music/Vital",
+    "~/Documents/Image-Line",
+]
+render_timeout_s = 60
+
+# Render protocol v0
+[protocol]
+sample_rate = 44100
+block_size = 512
+bpm = 120.0
+warmup_s = 1.0      # rendered after loading the state, then thrown away
+note = 48           # MIDI 48: "C3" in most hosts, displayed "C4" in FL Studio
+velocity = 100
+hold_s = 2.0
+release_s = 2.0
