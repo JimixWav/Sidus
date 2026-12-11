@@ -57,11 +57,12 @@ def test_first_run_fills_the_table(lib):
         "BA - Deep": "indexed",
         "Filter": "unsupported",
         "Frogz": "indexed",
-        "PL Old": "unsupported",
+        "PL Old": "indexed",  # played by Serum 1
         "Broken": "error",
     }
     assert "XferJson" in rows["Broken"]["status_reason"]
-    assert "Serum 1" in rows["PL Old"]["status_reason"]
+    assert "effect" in rows["Filter"]["status_reason"]
+    assert rows["PL Old"]["author"] == "someone" and rows["PL Old"]["status_reason"] == ""
 
 
 def test_the_library_is_not_modified(lib):

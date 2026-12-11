@@ -93,8 +93,10 @@ Commandes : `.venv/bin/python -m nebula.index` (mise à jour, `--full` pour tout
 
 ### Résultat
 - 1 660 fichiers = 1 655 presets en base + 5 écartés. Aucun fichier illisible. 64 sans type.
-- 1 032 `indexed` et 623 `unsupported` : 621 `.fxp` de Serum 1 et 2 presets d'effet
+- 1 653 `indexed` (1 032 `.SerumPreset` et 621 `.fxp`) et 2 `unsupported`, des presets d'effet
   (`"product": "Serum2FX"`, dans `Factory/Template`).
+- Les `.fxp` ont d'abord été `unsupported`, puis `indexed` une fois Serum 1 validé (voir plus bas).
+  `--full` a changé ces 621 lignes et gardé tous les `id` (même empreinte `id` + `path` avant et après).
 - Écartés, à la demande de l'utilisateur, car Serum ne peut pas les charger : 3 `.fxp` de l'effet
   SerumFX (`XfsY`, pack Moonboy) et les 2 `PL_Phonk_Bell_JH`, faits pour d'autres plugins
   (`ETRV` et `cjs3`).
@@ -129,8 +131,8 @@ Commandes : `.venv/bin/python -m nebula.index` (mise à jour, `--full` pour tout
   Vérifié contre `presets.db` : identiques sur les 621 fichiers.
 
 ### Serum 1
-- Installé par l'utilisateur le 2026-12-11 (`Serum.vst3`, `Serum.vst`, `Serum.component`). Le rendu n'a
-  pas été testé pendant cette phase.
+- Installé par l'utilisateur le 2026-12-11 (`Serum.vst3`, `Serum.vst`, `Serum.component`). Le rendu est
+  décrit dans la section suivante.
 - L'installation a créé `/Library/Audio/Presets/Xfer Records/Serum Presets/`, avec 458 `.fxp` d'usine.
   Ils ne sont pas indexés : le scan ne couvre que le dossier de Serum 2.
 

@@ -116,7 +116,7 @@ th, td {{ padding: .35rem .8rem .35rem 0; border-bottom: 1px solid var(--line); 
 <h1>Phase 1 : index Serum 2</h1>
 <ul>{checks_html}</ul>
 <h2>Presets par type</h2>
-{table(["Type", "Prêts à rendre", "Pas encore rendables", "Total"], by_type)}
+{table(["Type", "Prêts à rendre", "Non rendables", "Total"], by_type)}
 <h2>D'où vient le type</h2>
 {table(["Source", "Presets"], [[source_labels[s], n] for s, n in sources.most_common()])}
 <h2>Statuts</h2>

@@ -29,7 +29,6 @@ OPTIONAL_PROCESSOR_KEYS = frozenset({"lfoPointModAssignments", "tuningData", "tu
 # Keys that exist in a preset file but belong to neither half.
 FILE_ONLY_KEYS = frozenset({"fileType"})
 PRESET_SUFFIXES = frozenset({".serumpreset", ".fxp"})
-SERUM1_REASON = "Serum 1 preset: Serum 2 cannot load it headless"
 EFFECT_REASON = "Serum 2 FX preset: an effect, not an instrument"
 _HALVES = ("IComponent", "IEditController")  # processor, controller
 _PRESET_LABELS = ("presetName", "presetAuthor", "presetDescription", "presetComment")
@@ -165,7 +164,7 @@ class Serum2Adapter:
 
     def metadata(self, path: Path) -> dict:
         if path.suffix.lower() == ".fxp":
-            return {**fxp.read(path.read_bytes()), "tags": [], "status": "unsupported", "status_reason": SERUM1_REASON}
+            return {**fxp.read(path.read_bytes()), "tags": [], "status": "indexed", "status_reason": ""}
         header = metadata(path)
         is_effect = header.get("product") == "Serum2FX"
         return {
