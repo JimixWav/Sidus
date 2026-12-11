@@ -145,7 +145,8 @@ licence, dépôt GitHub. Aucune donnée sous licence dans le dépôt ni dans l'a
 - Phase 2 : terminée le 2026-12-11. 2 111 presets rendus en 8 min 37 s : 2 100 corrects (99,5 %),
   9 à vérifier (8 fichiers introuvables, 1 presque identique à l'init) et 2 en échec, des kits de
   batterie muets sur la note jouée. Liste et raisons dans NOTES.md
-- Phase 3 : à faire. Essai jetable sur 399 presets : chiffres encourageants avec CLAP, jugement à l'oreille en attente
+- Phase 3 : à faire. Essai jetable sur 399 presets avec CLAP : voisins jugés convaincants à l'oreille par
+  l'utilisateur le 2026-12-11. Reste à faire la vraie carte, sur toute la bibliothèque
 - Phase 4 : à faire
 - Phase 5 : à faire
 - Phase 6 : à faire

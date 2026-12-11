@@ -234,6 +234,7 @@ Commandes : `.venv/bin/python -m nebula.batch` (rend ce qui manque ou a changé 
   Apache 2.0, révision `195c3a3e`) est sain. Il est dans `data/models/`.
 - Voisins du même type, sur 5 : 58 % avec CLAP, 40 % avec le spectre et l'enveloppe seuls, 22 % au hasard.
   Couper le silence de fin ne change presque rien (57 % sans).
+- Validation à l'oreille : l'utilisateur a jugé les voisins de l'onglet « Avec CLAP » convaincants le 2026-12-11.
 - 16 s pour 399 sons sur le GPU (`mps`). Scripts dans `data/work/trial_map/`, page `data/reports/trial_map.html`.
 - `torch`, `transformers`, `umap-learn` et `scikit-learn` sont installés dans `.venv/`, mais pas encore déclarés
   dans `pyproject.toml` : à faire en phase 3.
