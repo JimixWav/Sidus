@@ -94,6 +94,15 @@ def test_a_modified_preset_is_read_again_and_keeps_its_id(lib):
     assert after["id"] == before["id"] and after["sha1"] != before["sha1"] and after["author"] == "new author"
 
 
+def test_reading_everything_again_does_not_use_up_ids(lib):
+    lib.update()
+    highest = max(row["id"] for row in lib.rows().values())
+    lib.update(full=True)
+    (lib.root / "EDM/LD New.fxp").write_bytes(make_fxp())
+    lib.update()
+    assert lib.rows()["LD New"]["id"] == highest + 1
+
+
 def test_a_touched_preset_is_not_an_update(lib):
     lib.update()
     os.utime(lib.root / "User/Claviers/Frogz.serumpreset", ns=(1, 1))
@@ -121,8 +130,38 @@ def test_an_absent_library_changes_nothing(lib, empty):
     lib.root.rename(lib.root.with_name("unplugged"))
     if empty:
         lib.root.mkdir()
-    with pytest.raises((RuntimeError, FileNotFoundError)):
+    with pytest.raises(FileNotFoundError):
         lib.update()
+    assert lib.rows() == before
+
+
+@pytest.fixture
+def serum1_root(tmp_path):
+    folder = tmp_path / "Serum Presets" / "Leads"
+    folder.mkdir(parents=True)
+    (folder / "Alpha [GS].fxp").write_bytes(make_fxp(title=b"Alpha"))
+    return folder.parent
+
+
+def test_the_serum_1_library_is_a_pack_of_its_own(lib, serum1_root):
+    lib.update()
+    before = lib.rows()
+    summary = index.update(lib.db, Serum2Adapter(lib.root, serum1_root))
+    assert (summary.new, summary.unchanged, summary.missing) == (1, 5, 0)
+    rows = lib.rows()
+    alpha = rows.pop("Alpha [GS]")
+    assert (alpha["pack"], alpha["folder"], alpha["category"], alpha["status"]) == ("Serum 1 Factory", "Leads", "lead", "indexed")
+    assert rows == before
+
+
+def test_one_empty_library_is_not_hidden_by_the_other(lib, serum1_root):
+    adapter = Serum2Adapter(lib.root, serum1_root)
+    index.update(lib.db, adapter)
+    before = lib.rows()
+    lib.root.rename(lib.root.with_name("unplugged"))
+    lib.root.mkdir()
+    with pytest.raises(FileNotFoundError):
+        index.update(lib.db, adapter)
     assert lib.rows() == before
 
 

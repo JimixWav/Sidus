@@ -42,8 +42,8 @@ _CODES = {
     "pluck": "PL GTR MAL",
     "keys": "KY EP PN OR BL",
     "fx": "FX",
-    "perc": "DR KI SN HH HA TO KIT",
-    "seq": "AR ARP SEQ LOOP",
+    "perc": "DR KI SN HH HA TO KIT PR",
+    "seq": "AR ARP SEQ SQ LOOP",
     "chord": "CH HIT",
     "other": "SY BR ORCH WIND INST INIT SerumFX",
 }

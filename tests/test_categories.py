@@ -13,6 +13,8 @@ from nebula.categories import TYPES, Category, classify
         ("PLUCK - Deals", "pluck", "PLUCK"),
         ("KI_DnB_1", "perc", "KI"),
         ("bs_uk_say_my_name", "bass", "bs"),
+        ("SQ Bass Riser [FN]", "seq", "SQ"),  # Serum 1 factory names
+        ("PR Kicking [CFA]", "perc", "PR"),
         ("SY - Magic Chords", "other", "SY"),  # an explicit prefix beats any later word
         ("ZC - Pad 01", "pad", "Pad"),
         ("DNBA_Discord - BASS 04", "bass", "BASS"),

@@ -109,8 +109,6 @@ def update(db: sqlite3.Connection, adapter: Adapter, full: bool = False) -> Summ
     """Bring the rows of one synth up to date, in a single transaction."""
     found = adapter.scan()
     gone = {r["path"]: r for r in db.execute("SELECT * FROM presets WHERE plugin = ?", (adapter.name,))}
-    if not found and gone:
-        raise RuntimeError("no preset found at all: is the library folder still there? Nothing was changed")
 
     summary = Summary()
     with db:
@@ -126,14 +124,12 @@ def update(db: sqlite3.Connection, adapter: Adapter, full: bool = False) -> Summ
                 summary.ignored.append((info.path, str(exc)))
                 continue
             columns = list(record)
-            db.execute(
-                f"INSERT INTO presets ({', '.join(columns)}) VALUES ({', '.join(':' + c for c in columns)})"
-                f" ON CONFLICT (path) DO UPDATE SET {', '.join(f'{c} = excluded.{c}' for c in columns)}",
-                record,
-            )
             if not row:
+                db.execute(f"INSERT INTO presets ({', '.join(columns)}) VALUES ({', '.join(':' + c for c in columns)})", record)
                 summary.new += 1
                 continue
+            # Not an upsert: SQLite would use up an id each time.
+            db.execute(f"UPDATE presets SET {', '.join(f'{c} = :{c}' for c in columns)} WHERE path = :path", record)
             del gone[row["path"]]
             # A file that was only touched, or read again by `full`, is not an update.
             if any(row[c] != record[c] for c in columns if c != "mtime"):
@@ -148,7 +144,7 @@ def update(db: sqlite3.Connection, adapter: Adapter, full: bool = False) -> Summ
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Index the Serum 2 preset library.")
+    parser = argparse.ArgumentParser(description="Index the Serum preset libraries.")
     parser.add_argument("--full", action="store_true", help="read every preset again")
     db = connect()
     s = update(db, Serum2Adapter(), full=parser.parse_args().full)

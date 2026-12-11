@@ -92,7 +92,8 @@ Commandes : `.venv/bin/python -m nebula.index` (mise à jour, `--full` pour tout
 `.venv/bin/python scripts/phase1.py` (index complet, contrôles et `data/reports/phase1.html`).
 
 ### Résultat
-- 1 660 fichiers = 1 655 presets en base + 5 écartés. Aucun fichier illisible. 64 sans type.
+- Bibliothèque Serum 2 (chiffres de cette section) : 1 660 fichiers = 1 655 presets en base + 5 écartés.
+  Aucun fichier illisible. 64 sans type. L'usine de Serum 1 a été ajoutée ensuite, voir plus bas.
 - 1 653 `indexed` (1 032 `.SerumPreset` et 621 `.fxp`) et 2 `unsupported`, des presets d'effet
   (`"product": "Serum2FX"`, dans `Factory/Template`).
 - Les `.fxp` ont d'abord été `unsupported`, puis `indexed` une fois Serum 1 validé (voir plus bas).
@@ -134,7 +135,13 @@ Commandes : `.venv/bin/python -m nebula.index` (mise à jour, `--full` pour tout
 - Installé par l'utilisateur le 2026-12-11 (`Serum.vst3`, `Serum.vst`, `Serum.component`). Le rendu est
   décrit dans la section suivante.
 - L'installation a créé `/Library/Audio/Presets/Xfer Records/Serum Presets/`, avec 458 `.fxp` d'usine.
-  Ils ne sont pas indexés : le scan ne couvre que le dossier de Serum 2.
+- Ajoutés à l'index à la demande de l'utilisateur : `pack` = `Serum 1 Factory`, `id` 1656 à 2113, tous
+  `indexed`, 7 sans type. Aucun doublon avec la bibliothèque Serum 2 (ni sha1, ni nom). Les 1 655 lignes
+  précédentes sont restées identiques, colonne par colonne.
+- Total de l'index : 2 113 presets, dont 2 111 prêts (1 032 `.SerumPreset` et 1 079 `.fxp`), 71 sans type.
+- Préfixes propres à cette usine : `SQ` (séquence) et `PR` (percussion). `MID`, `SAW` et `VC` restent sans
+  type, faute de sens clair.
+- `plugin` vaut `serum2` pour toutes les lignes. C'est l'extension qui décide du moteur de rendu.
 
 ## 2026-12-11, Serum 1 pour les `.fxp`
 

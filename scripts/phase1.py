@@ -1,4 +1,4 @@
-"""Phase 1: index the Serum 2 library and write the report.
+"""Phase 1: index the Serum libraries and write the report.
 
 Usage: .venv/bin/python scripts/phase1.py
 """
@@ -14,7 +14,7 @@ from pathlib import Path
 from phase0 import snapshot
 
 from nebula import config, index
-from nebula.adapters.serum2 import Serum2Adapter
+from nebula.adapters.serum2 import SERUM1_PACK, Serum2Adapter
 from nebula.categories import TYPES
 
 REPORT = config.data_dir() / "reports" / "phase1.html"
@@ -65,7 +65,7 @@ def main() -> int:
         f"{files} fichiers trouvés = {len(rows)} en base + {len(first.ignored)} écartés": files == len(rows) + len(first.ignored),
         f"Aucun fichier illisible ({len(errors)})": not errors,
         "Un second passage ne trouve rien à refaire": second.unchanged == len(rows) and not (second.new or second.updated or second.missing),
-        f"Bibliothèque Serum inchangée ({len(before)} fichiers comparés)": unchanged,
+        f"Bibliothèques Serum 1 et Serum 2 inchangées ({len(before)} fichiers comparés)": unchanged,
     }
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text(page(rows, first, checks, disagreements, len(compared)))
@@ -94,6 +94,10 @@ def page(rows: list[dict], summary: index.Summary, checks: dict, disagreements: 
     kinds = sorted(TYPES, key=lambda k: -(ready[k] + waiting[k])) + [None]
     by_type = [[k or "sans type", ready[k], waiting[k], ready[k] + waiting[k]] for k in kinds]
     by_type.append(["total", sum(ready.values()), sum(waiting.values()), len(rows)])
+    origins = Counter(
+        "Usine de Serum 1 (.fxp)" if r["pack"] == SERUM1_PACK else "Bibliothèque Serum 2, " + (".fxp" if r["path"].lower().endswith(".fxp") else ".SerumPreset")
+        for r in rows
+    )
     sources = Counter(r["category_source"] for r in rows)
     source_labels = {"tag": "tag", "name": "nom", "folder": "dossier", "none": "aucun indice"}
     untyped = defaultdict(list)
@@ -113,10 +117,12 @@ table {{ border-collapse: collapse; font-variant-numeric: tabular-nums; font-siz
 th, td {{ padding: .35rem .8rem .35rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }}
 .good {{ color: light-dark(#17703a, #6fd08f); }} .bad {{ color: light-dark(#b3261e, #ff8a80); }}
 </style>
-<h1>Phase 1 : index Serum 2</h1>
+<h1>Phase 1 : index Serum</h1>
 <ul>{checks_html}</ul>
 <h2>Presets par type</h2>
 {table(["Type", "Prêts à rendre", "Non rendables", "Total"], by_type)}
+<h2>Presets par bibliothèque</h2>
+{table(["Bibliothèque", "Presets"], [[k, n] for k, n in origins.most_common()])}
 <h2>D'où vient le type</h2>
 {table(["Source", "Presets"], [[source_labels[s], n] for s, n in sources.most_common()])}
 <h2>Statuts</h2>

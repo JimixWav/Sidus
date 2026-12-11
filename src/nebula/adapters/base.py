@@ -47,7 +47,10 @@ class Adapter(Protocol):
 
     name: str
 
-    def scan(self) -> list[PresetInfo]: ...
+    def scan(self) -> list[PresetInfo]:
+        """Every preset file. Must raise rather than return a partial list: the index
+        marks what is not listed as missing."""
+        ...
 
     def metadata(self, path: Path) -> dict:
         """title, author, description, tags, status and status_reason."""

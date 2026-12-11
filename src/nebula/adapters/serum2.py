@@ -29,6 +29,7 @@ OPTIONAL_PROCESSOR_KEYS = frozenset({"lfoPointModAssignments", "tuningData", "tu
 # Keys that exist in a preset file but belong to neither half.
 FILE_ONLY_KEYS = frozenset({"fileType"})
 PRESET_SUFFIXES = frozenset({".serumpreset", ".fxp"})
+SERUM1_PACK = "Serum 1 Factory"  # Serum 1's own library is split by type, not by pack
 EFFECT_REASON = "Serum 2 FX preset: an effect, not an instrument"
 _HALVES = ("IComponent", "IEditController")  # processor, controller
 _PRESET_LABELS = ("presetName", "presetAuthor", "presetDescription", "presetComment")
@@ -137,30 +138,42 @@ class Serum2Host(Vst3Host):
         return self.apply(processor, controller, raw=(raw_processor, raw_controller))
 
 
+def _scan(root: Path, pack: str | None = None) -> list[PresetInfo]:
+    """Preset files under one library. Without `pack`, the top folders are the packs."""
+
+    def fail(error: OSError):
+        # os.walk skips unreadable folders by default, and their presets would then
+        # look deleted.
+        raise error
+
+    found = []
+    for directory, _, files in os.walk(root, onerror=fail):
+        parts = Path(directory).relative_to(root).parts
+        top, below = (pack, parts) if pack else (parts[0] if parts else "", parts[1:])
+        for file in files:
+            path = Path(directory, file)
+            if path.suffix.lower() in PRESET_SUFFIXES and not file.startswith("."):
+                found.append(PresetInfo(path, path.stem, top, "/".join(below), path.stat().st_mtime_ns))
+    if not found:
+        raise FileNotFoundError(f"no preset in {root}: is the library still there?")
+    return sorted(found, key=lambda info: info.path)
+
+
 class Serum2Adapter:
     """Adapter facade. `fl_export` arrives in phase 5."""
 
     name = "serum2"
 
-    def __init__(self, root: Path | None = None):
-        self.root = root or Path(config.load()["serum2"]["presets"])
+    def __init__(self, root: Path | None = None, serum1_root: Path | None = None):
+        """Without arguments, use both libraries of config.toml."""
+        if root is None:
+            settings = config.load()
+            root, serum1_root = Path(settings["serum2"]["presets"]), Path(settings["serum1"]["presets"])
+        self.root, self.serum1_root = root, serum1_root
 
     def scan(self) -> list[PresetInfo]:
-        """Every preset file under the library, without opening any."""
-
-        def fail(error: OSError):
-            # os.walk skips unreadable folders by default, and their presets would
-            # then look deleted.
-            raise error
-
-        found = []
-        for directory, _, files in os.walk(self.root, onerror=fail):
-            pack, *below = Path(directory).relative_to(self.root).parts or ("",)
-            for file in files:
-                path = Path(directory, file)
-                if path.suffix.lower() in PRESET_SUFFIXES and not file.startswith("."):
-                    found.append(PresetInfo(path, path.stem, pack, "/".join(below), path.stat().st_mtime_ns))
-        return sorted(found, key=lambda info: info.path)
+        """Every preset file of the Serum 2 library, then of Serum 1's, without opening any."""
+        return _scan(self.root) + (_scan(self.serum1_root, SERUM1_PACK) if self.serum1_root else [])
 
     def metadata(self, path: Path) -> dict:
         if path.suffix.lower() == ".fxp":

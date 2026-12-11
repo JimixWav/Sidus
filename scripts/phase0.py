@@ -41,9 +41,9 @@ JOBS = [
 
 
 def snapshot() -> dict[str, tuple[int, int]]:
-    """Size and mtime of every file in the Serum library, to prove we changed nothing."""
-    root = Path(config.load()["serum2"]["presets"]).parent
-    return {str(p): (p.stat().st_size, p.stat().st_mtime_ns) for p in root.rglob("*") if p.is_file()}
+    """Size and mtime of every file in both Serum libraries, to prove we changed nothing."""
+    roots = [Path(config.load()[synth]["presets"]).parent for synth in ("serum2", "serum1")]
+    return {str(p): (p.stat().st_size, p.stat().st_mtime_ns) for root in roots for p in root.rglob("*") if p.is_file()}
 
 
 def playback_copy(audio: np.ndarray, rate: int) -> tuple[str, float]:
