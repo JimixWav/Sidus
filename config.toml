@@ -44,3 +44,23 @@ release_s = 4.0
 workers = 8           # no gain above 8 on an M1 Pro (8 performance cores)
 target_lufs = -18.0
 ceiling_dbfs = -1.0   # peaks win over the loudness target
+
+# Comparing the sounds (nebula.analyze)
+[analysis]
+model = "models/larger_clap_music_and_speech"  # under data/, from Hugging Face laion/
+model_revision = "195c3a3e"                    # changing it sends every render through the model again
+neighbours = 20                                # stored per preset
+# Type of an untyped preset, by a vote of its neighbours. Measured on the typed presets
+# with `scripts/phase3.py types`: only these types are right at least 3 times out of 4.
+guess_voters = 9
+guess_min_share = 0.6
+guess_types = ["bass", "pad", "perc"]
+
+# The 2D map: arguments of umap.UMAP
+[map]
+n_neighbors = 15
+min_dist = 0.15
+metric = "cosine"
+random_state = 0  # same sounds, same map...
+n_jobs = 1        # ...which takes a single thread
+compatibility_layout = true  # layout of umap 0.5, explicit because the default is about to change

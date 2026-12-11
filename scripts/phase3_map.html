@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="fr"><meta charset="utf-8"><title>Nebula+ : la carte</title>
+<meta name="viewport" content="width=device-width">
+<style>
+:root { color-scheme: light; --page:#f6f6f6; --surface:#fff; --ink:#191919; --soft:#666; --line:#d9d9d9; --dot:#c4c4c4; --s1:#257de0; --s2:#f47230; --s3:#00b894; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#101010; --surface:#191919; --ink:#efefef; --soft:#9c9c9c; --line:#383838; --dot:#4c4c4c; --s1:#338ced; --s2:#e76624; --s3:#00a888; } }
+* { box-sizing: border-box; }
+body { font: 15px/1.45 system-ui; margin: 0; padding: 1rem; background: var(--page); color: var(--ink); }
+h1 { font-size: 1.3rem; margin: 0 0 .2rem; } h2 { font-size: 1.1rem; margin: 0; overflow-wrap: anywhere; } h3 { font-size: .95rem; margin: 1.2rem 0 .4rem; }
+p { margin: .2rem 0 .8rem; color: var(--soft); max-width: 75ch; }
+.row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-bottom: .7rem; }
+button, input { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .35rem .7rem; }
+button { cursor: pointer; } input { width: 100%; }
+button:hover { border-color: var(--soft); } :is(button, input):focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+button[aria-pressed=true] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.chip i { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: var(--dot); margin-right: .4rem; vertical-align: -1px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 1rem; align-items: start; }
+@media (max-width: 820px) { main { grid-template-columns: minmax(0, 1fr); } }
+#plot, aside { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+#plot { position: relative; overflow: hidden; } #plot canvas { display: block; width: 100%; cursor: pointer; touch-action: none; }
+#plot .row { position: absolute; right: .6rem; top: .6rem; margin: 0; }
+#tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--surface); border-radius: 5px; padding: .25rem .5rem; font-size: .85rem; max-width: 16rem; display: none; }
+#minis { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .6rem; }
+#minis button { padding: .4rem; text-align: left; } #minis canvas { display: block; width: 100%; aspect-ratio: 1; }
+aside { padding: 1rem; }
+.item { display: block; width: 100%; text-align: left; margin-top: .4rem; overflow-wrap: anywhere; } .item small, .meta { color: var(--soft); display: block; }
+.item.playing { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+#vote { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .8rem; }
+</style>
+<h1>La carte : <span id="count"></span> presets Serum</h1>
+<p>Deux points proches sonnent à peu près pareil. Les axes n'ont pas de sens en eux-mêmes, et la carte déforme un peu : les 5 voisins listés sont calculés sans elle, ce sont eux qu'il faut juger.</p>
+<div class="row" id="chips" role="group" aria-label="Types en couleur, 3 au plus"></div>
+<main>
+<div>
+<div id="plot"><canvas></canvas><div id="tip"></div><div class="row"><button id="out" aria-label="Dézoomer">−</button><button id="in" aria-label="Zoomer">+</button><button id="reset">Tout voir</button></div></div>
+<p style="margin-top:.5rem">Clic : écouter. Molette ou pincement : zoomer. Glisser : se déplacer. Cercle vide : rendu à vérifier, avec sa raison dans le panneau.</p>
+<h3>Où se trouve chaque type</h3>
+<div id="minis"></div>
+</div>
+<aside>
+<div class="row"><button id="next">Preset suivant à juger</button><span id="step" class="meta"></span></div>
+<h2 id="name"></h2><span class="meta" id="meta"></span><span class="meta" id="traits"></span><span class="meta" id="warn"></span>
+<button class="item" id="self">Écouter</button>
+<h3>Ses 5 voisins, du plus proche au moins proche</h3>
+<div id="near"></div>
+<div class="row" style="margin-top:.8rem"><button id="all">Tout écouter à la suite</button></div>
+<div id="vote"><p>Les voisins ressemblent-ils à ce preset ?</p><div class="row" id="votes"></div><div id="score" class="meta"></div></div>
+<h3>Chercher par nom ou par pack</h3>
+<input id="query" type="search" aria-label="Nom ou pack" placeholder="reese, choir, Kulture…">
+<h3>Chercher par description</h3>
+<p>Exemples calculés d'avance par le modèle, qui n'écoute que le son. Résultats inégaux : environ 4 bons sur 10.</p>
+<div class="row" id="searches"></div>
+<div id="found"></div>
+</aside>
+</main>
+<script>
+const D = /*DATA*/null, $ = q => document.querySelector(q), P = D.points, N = P.length;
+const KINDS = {bass:"Basses", lead:"Leads", pad:"Pads", pluck:"Plucks", keys:"Claviers", fx:"Effets", perc:"Percussions", seq:"Séquences", chord:"Accords", other:"Autres", "":"Sans type"};
+const ONE = {bass:"basse", lead:"lead", pad:"pad", pluck:"pluck", keys:"clavier", fx:"effet", perc:"percussion", seq:"séquence", chord:"accord", other:"autre", "":"sans type"};
+const PAD = 24, KEY = "nebula-map-votes";
+let sel = D.quiz[0], colors = ["bass", "pad", "perc"], votes = {}, queue = [], marked = [], view = {k: 1, x: 0, y: 0}, drag = null;
+try { votes = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+const audio = new Audio(), canvas = $("#plot canvas"), g = canvas.getContext("2d"), tip = $("#tip");
+const describe = i => `${ONE[P[i].c]}${P[i].g ? " (type deviné)" : ""}, ${P[i].p || "sans pack"}, Serum ${P[i].s}`;
+
+// What can be said of a sound without hearing it. The note is held for 2 seconds.
+const attack = p => p.a < .03 ? 0 : p.a < .15 ? 1 : 2, length = p => p.d < .6 ? 0 : p.d < 1.9 ? 1 : p.d < 2.6 ? 2 : 3;
+const ATTACKS = ["attaque immédiate", "attaque douce", "attaque lente"], LENGTHS = ["son bref", "son court", "son tenu", "longue traîne"];
+const seconds = s => s.toFixed(1).replace(".", ",") + " s";
+const traits = p => `brillance ${p.b} Hz, ${ATTACKS[attack(p)]}, ${LENGTHS[length(p)]} (${seconds(p.d)})`;
+function compare(p, q) {  // q seen from p
+  const octaves = Math.log2(q.b / p.b), same = [], other = [];
+  Math.abs(octaves) < .5 ? same.push("brillance") : other.push(octaves > 0 ? "plus brillant" : "plus sombre");
+  attack(p) === attack(q) ? same.push("attaque") : other.push(attack(q) > attack(p) ? "attaque plus lente" : "attaque plus vive");
+  length(p) === length(q) ? same.push("durée") : other.push(q.d > p.d ? "plus long" : "plus court");
+  return [same.length && `en commun : ${same.join(", ")}`, other.join(", ")].filter(Boolean).join(" ; ");
+}
+
+function mark(i) { document.querySelectorAll(".item").forEach(b => b.classList.toggle("playing", +b.dataset.i === i)); }
+function play(i, rest = []) { queue = rest; audio.src = `sounds/${P[i].i}.flac`; audio.play().catch(() => {}); mark(i); }
+audio.onended = () => queue.length ? play(queue[0], queue.slice(1)) : mark(-1);
+
+// The map keeps the same scale on both axes: stretching it would change the distances.
+const box = (() => { const xs = P.map(p => p.x), ys = P.map(p => p.y), [a, b, c, d] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]; return {x: (a + b) / 2, y: (c + d) / 2, w: b - a, h: d - c}; })();
+function placer(w, h, pad, v = {k: 1, x: 0, y: 0}) { const s = Math.min((w - 2 * pad) / box.w, (h - 2 * pad) / box.h) * v.k; return p => [w / 2 + v.x + (p.x - box.x) * s, h / 2 + v.y - (p.y - box.y) * s]; }
+const size = () => [canvas.clientWidth, canvas.clientHeight];
+const here = () => placer(...size(), PAD, view);
+function ready(c, w, h) { const r = devicePixelRatio, ctx = c.getContext("2d"); c.width = w * r; c.height = h * r; ctx.setTransform(r, 0, 0, r, 0, 0); return ctx; }
+const ink = () => { const css = getComputedStyle(document.documentElement); return n => css.getPropertyValue(n).trim(); };
+
+function draw() {
+  const w = canvas.parentNode.clientWidth, h = Math.max(340, Math.min(w * .85, innerHeight - 190)), v = ink();
+  canvas.style.height = h + "px"; ready(canvas, w, h);
+  const at = here(), fill = ["--s1", "--s2", "--s3"].map(v), [dot, surface, dark, soft] = ["--dot", "--surface", "--ink", "--soft"].map(v), r = Math.min(8, Math.min(3.6, Math.max(2, w / 220)) * Math.sqrt(view.k));
+  const paint = (i, size, ring, line) => {
+    const p = P[i], k = colors.indexOf(p.c), [x, y] = at(p), hollow = p.w !== "";
+    if (x < -20 || y < -20 || x > w + 20 || y > h + 20) return;
+    g.beginPath(); g.arc(x, y, size, 0, 7); g.fillStyle = hollow ? surface : k < 0 ? dot : fill[k]; g.fill();
+    g.lineWidth = line; g.strokeStyle = hollow && ring === surface ? soft : ring; g.stroke();
+  };
+  for (const coloured of [false, true]) P.forEach((p, i) => { if (colors.includes(p.c) === coloured) paint(i, r, surface, 1); });
+  const around = marked.length ? marked : P[sel].nn;
+  if (!marked.length) { g.strokeStyle = dark; g.lineWidth = 1; g.globalAlpha = .6; for (const n of around) { g.beginPath(); g.moveTo(...at(P[sel])); g.lineTo(...at(P[n])); g.stroke(); } g.globalAlpha = 1; }
+  around.forEach(i => paint(i, r + 2, dark, 2)); paint(sel, r + 5, dark, 2.5);
+}
+function minis() {
+  const v = ink();
+  $("#minis").replaceChildren(...Object.keys(KINDS).filter(c => c && P.some(p => p.c === c)).map(c => {
+    const b = document.createElement("button"), t = document.createElement("span"), m = document.createElement("canvas"); t.textContent = `${KINDS[c]} `;
+    const small = document.createElement("small"); small.className = "meta"; small.textContent = `${P.filter(p => p.c === c).length} presets`; t.append(small); b.append(t, m);
+    b.title = "Colorer ce type sur la carte"; b.onclick = () => { if (!colors.includes(c)) toggle(c); scrollTo({top: 0, behavior: "smooth"}); };
+    requestAnimationFrame(() => { const w = m.clientWidth, x = ready(m, w, w), at = placer(w, w, 4); for (const on of [false, true]) { x.fillStyle = v(on ? "--ink" : "--line"); for (const p of P) if ((p.c === c) === on) { x.beginPath(); x.arc(...at(p), on ? 1.5 : 1, 0, 7); x.fill(); } } });
+    return b;
+  }));
+}
+
+function nearest(e) { const b = canvas.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, at = here(); let best = -1, d = 18 ** 2; P.forEach((p, i) => { const [a, c] = at(p), q = (a - x) ** 2 + (c - y) ** 2; if (q < d) { d = q; best = i; } }); return best; }
+function zoom(f, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {  // around a point that stays still
+  const [w, h] = size(), k = Math.min(20, Math.max(1, view.k * f)), r = k / view.k;
+  view = k === 1 ? {k, x: 0, y: 0} : {k, x: (x - w / 2) * (1 - r) + view.x * r, y: (y - h / 2) * (1 - r) + view.y * r}; tip.style.display = "none"; draw();
+}
+canvas.onwheel = e => { e.preventDefault(); const b = canvas.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .002)), e.clientX - b.left, e.clientY - b.top); };
+canvas.onpointerdown = e => { drag = {x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false}; canvas.setPointerCapture(e.pointerId); };
+canvas.onpointermove = e => {
+  if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (drag.moved ||= Math.hypot(dx, dy) > 4) { view.x = drag.vx + dx; view.y = drag.vy + dy; tip.style.display = "none"; draw(); } return; }
+  const i = nearest(e); tip.style.display = i < 0 ? "none" : "block"; if (i < 0) return;
+  const [x, y] = here()(P[i]); tip.textContent = `${P[i].n} (${ONE[P[i].c]}${P[i].g ? ", deviné" : ""})`; tip.style.left = Math.min(x + 12, canvas.clientWidth - tip.offsetWidth - 4) + "px"; tip.style.top = Math.max(4, y - 34) + "px";
+};
+canvas.onpointerup = e => { const still = drag && !drag.moved; drag = null; if (still) { const i = nearest(e); if (i >= 0) { select(i); play(i); } } };
+canvas.onpointercancel = () => drag = null; canvas.onpointerleave = () => tip.style.display = "none";
+$("#in").onclick = () => zoom(1.6); $("#out").onclick = () => zoom(1 / 1.6); $("#reset").onclick = () => zoom(1e-9);
+
+function item(i, note, onclick) { const b = document.createElement("button"), s = document.createElement("small"); b.className = "item"; b.dataset.i = i; b.textContent = P[i].n; s.textContent = describe(i); b.append(s); if (note) { const t = document.createElement("small"); t.textContent = note; b.append(t); } b.onclick = onclick; return b; }
+function select(i) { sel = i; marked = []; panel(); draw(); }
+function panel() {
+  const p = P[sel], q = D.quiz.indexOf(sel);
+  $("#name").textContent = p.n; $("#meta").textContent = describe(sel); $("#traits").textContent = traits(p); $("#warn").textContent = p.w && `À vérifier : ${p.w}`; $("#self").dataset.i = sel;
+  $("#near").replaceChildren(...p.nn.map(i => item(i, compare(p, P[i]), () => play(i))));
+  $("#step").textContent = q >= 0 ? `${q + 1} sur ${D.quiz.length}` : "hors sélection"; $("#vote").style.display = q >= 0 ? "" : "none";
+  $("#votes").replaceChildren(...["Oui", "Moyen", "Non"].map(t => { const b = document.createElement("button"); b.textContent = t; b.setAttribute("aria-pressed", votes[p.i] === t); b.onclick = () => { votes[p.i] = t; try { localStorage.setItem(KEY, JSON.stringify(votes)); } catch {} panel(); }; return b; }));
+  const given = D.quiz.map(i => votes[P[i].i]), n = t => given.filter(v => v === t).length;
+  $("#score").textContent = given.some(Boolean) ? `Jusqu'ici : ${n("Oui")} oui, ${n("Moyen")} moyen, ${n("Non")} non, sur ${D.quiz.length}` : "";
+}
+function toggle(c) { const k = colors.indexOf(c); if (k >= 0) colors[k] = null; else { const free = colors.indexOf(null); colors[free < 0 ? 2 : free] = c; } chips(); draw(); }
+function chips() {
+  $("#chips").replaceChildren(...Object.keys(KINDS).map(c => { const b = document.createElement("button"), i = document.createElement("i"), k = colors.indexOf(c); b.className = "chip"; if (k >= 0) i.style.background = `var(--s${k + 1})`; b.append(i, `${KINDS[c]} ${P.filter(p => p.c === c).length}`); b.setAttribute("aria-pressed", k >= 0); b.onclick = () => toggle(c); return b; }));
+}
+function results(list, empty = "") {
+  marked = list; const note = document.createElement("p"); note.textContent = empty;
+  $("#found").replaceChildren(...(list.length ? list.map(i => item(i, "", () => { select(i); play(i); })) : empty ? [note] : [])); draw();
+}
+const plain = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+$("#query").oninput = e => { const words = plain(e.target.value).split(/\s+/).filter(Boolean); pressed(null); results(words.length ? [...P.keys()].filter(i => words.every(w => plain(P[i].n + " " + P[i].p).includes(w))).slice(0, 30) : [], words.length ? "Aucun preset." : ""); };
+function pressed(b) { document.querySelectorAll("#searches button").forEach(x => x.setAttribute("aria-pressed", x === b)); }
+$("#searches").append(...D.searches.map(s => { const b = document.createElement("button"); b.textContent = s.label; b.title = s.text; b.setAttribute("aria-pressed", false); b.onclick = () => { $("#query").value = ""; pressed(b); results(s.found); }; return b; }));
+$("#count").textContent = N.toLocaleString("fr"); $("#self").onclick = () => play(sel);
+$("#all").onclick = () => { const l = [sel, ...P[sel].nn]; play(l[0], l.slice(1)); };
+$("#next").onclick = () => { const q = D.quiz.indexOf(sel); select(q >= 0 ? D.quiz[(q + 1) % D.quiz.length] : D.quiz.find(i => !votes[P[i].i]) ?? D.quiz[0]); play(sel); };
+const redraw = () => { draw(); minis(); };
+addEventListener("resize", redraw); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw); chips(); panel(); redraw();
+</script>
+</html>

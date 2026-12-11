@@ -78,8 +78,10 @@ Chaque phase se termine quand tous ses critères « Terminée quand » sont remp
    expliquer pourquoi deux presets sont proches.
 3. Projection 2D par UMAP (distance cosinus), paramètres dans config.toml, positions en base.
 4. Voisins : les k plus proches dans l'espace d'embedding complet (pas sur la carte 2D).
-5. Type manquant : classification zéro-shot CLAP texte ↔ audio, `category_source = guessed`.
-6. Recherche texte : embedding CLAP de la requête → presets les plus proches.
+5. Type manquant : vote des voisins, `category_source = guessed` dans la vue `preset_types`. Seuls les types
+   devinés justes au moins 3 fois sur 4 sont écrits. Le vote est plus fiable que la comparaison
+   texte ↔ audio prévue au départ, voir NOTES.md.
+6. Recherche texte, en anglais : embedding CLAP de la requête → presets les plus proches.
 7. Rapport data/reports/map.html : nuage interactif coloré par type, écoute au clic,
    voisins affichés.
 
@@ -145,8 +147,10 @@ licence, dépôt GitHub. Aucune donnée sous licence dans le dépôt ni dans l'a
 - Phase 2 : terminée le 2026-12-11. 2 111 presets rendus en 8 min 37 s : 2 100 corrects (99,5 %),
   9 à vérifier (8 fichiers introuvables, 1 presque identique à l'init) et 2 en échec, des kits de
   batterie muets sur la note jouée. Liste et raisons dans NOTES.md
-- Phase 3 : à faire. Essai jetable sur 399 presets avec CLAP : voisins jugés convaincants à l'oreille par
-  l'utilisateur le 2026-12-11. Reste à faire la vraie carte, sur toute la bibliothèque
+- Phase 3 : terminée le 2026-12-11. 2 109 presets sur la carte, analysés en 87 s. Voisins jugés convaincants à l'oreille
+  par l'utilisateur sur 10 presets au hasard. Basses, pads et percussions forment des zones nettes ; leads, effets et
+  accords sont dispersés. Type deviné pour 44 des 71 presets sans type, 27 restent sans type. La recherche par texte
+  fonctionne, avec des résultats inégaux
 - Phase 4 : à faire
 - Phase 5 : à faire
 - Phase 6 : à faire

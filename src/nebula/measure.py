@@ -87,3 +87,39 @@ def spectral_distance(a: np.ndarray, b: np.ndarray, sample_rate: int) -> float:
     x, y = log_mel(a, sample_rate), log_mel(b, sample_rate)
     active = (x.max(axis=0) > _ACTIVE_DB) | (y.max(axis=0) > _ACTIVE_DB)
     return float(np.mean(np.abs(x - y)[:, active]))
+
+
+def _levels(audio: np.ndarray, sample_rate: int, window_s: float) -> np.ndarray:
+    """RMS of consecutive windows, relative to the loudest one."""
+    power = np.square(audio, dtype=np.float64).mean(axis=1)
+    size = max(1, int(window_s * sample_rate))
+    power = power[: max(1, len(power) // size) * size]
+    levels = np.sqrt(np.add.reduceat(power, np.arange(0, len(power), size)) / size)
+    return levels / max(levels.max(), 1e-12)
+
+
+def brightness_hz(audio: np.ndarray, sample_rate: int) -> float:
+    """Centre of gravity of the spectrum, in octaves, over the audible part of the sound.
+
+    Counted in octaves like the ear does: in hertz, a little hiss would outweigh a bass."""
+    freqs, _, spectrum = stft(audio.mean(axis=1), sample_rate, nperseg=4096, noverlap=2048)
+    magnitude = np.abs(spectrum)
+    frames = magnitude.max(axis=0)
+    heard = (freqs >= 30) & (freqs <= 16000)
+    weight = magnitude[heard][:, frames > frames.max() * 10 ** (_ACTIVE_DB / 20)].sum(axis=1)
+    return float(2 ** np.average(np.log2(freqs[heard]), weights=weight + 1e-20))
+
+
+def attack_s(audio: np.ndarray, sample_rate: int) -> float:
+    """Time from the start of the note to half of the loudest level.
+
+    Half rather than all: a wobbling or filtered sound often peaks long after its attack."""
+    window = 0.005
+    return float(np.argmax(_levels(audio, sample_rate, window) >= 0.5) * window)
+
+
+def sustain_s(audio: np.ndarray, sample_rate: int) -> float:
+    """Time until the sound stays more than 20 dB below its loudest level for good."""
+    window = 0.05
+    heard = np.flatnonzero(_levels(audio, sample_rate, window) >= 0.1)
+    return float((heard[-1] + 1) * window) if len(heard) else 0.0

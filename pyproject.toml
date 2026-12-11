@@ -7,7 +7,17 @@ name = "nebula-plus"
 version = "0.0.1"
 description = "Sound map of third-party synth presets for FL Studio"
 requires-python = ">=3.12,<3.15"
-dependencies = ["cbor2", "dawdreamer", "numpy", "scipy", "soundfile", "zstandard"]
+dependencies = [
+    "cbor2",
+    "dawdreamer",
+    "numpy",
+    "scipy",
+    "soundfile",
+    "torch",
+    "transformers>=5",
+    "umap-learn>=0.6",
+    "zstandard",
+]
 
 [project.optional-dependencies]
 dev = ["pytest"]

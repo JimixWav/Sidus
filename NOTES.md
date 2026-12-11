@@ -238,3 +238,56 @@ Commandes : `.venv/bin/python -m nebula.batch` (rend ce qui manque ou a changé 
 - 16 s pour 399 sons sur le GPU (`mps`). Scripts dans `data/work/trial_map/`, page `data/reports/trial_map.html`.
 - `torch`, `transformers`, `umap-learn` et `scikit-learn` sont installés dans `.venv/`, mais pas encore déclarés
   dans `pyproject.toml` : à faire en phase 3.
+
+## 2026-12-11, phase 3 : la carte
+
+Commandes : `.venv/bin/python -m nebula.analyze` (empreintes des rendus nouveaux ou modifiés, puis voisins, carte
+et types devinés ; `--full` ; `--search "dark drone"`), `.venv/bin/python scripts/phase3.py types` (mesures) et
+`.venv/bin/python scripts/phase3.py map` (page `data/reports/map.html`).
+
+### Résultat
+- 2 109 presets sur la carte : 2 100 `ok` et 9 `flagged`, affichés avec une marque et leur raison. Les 2 kits muets
+  n'y sont pas.
+- Validation à l'oreille : sur 10 presets tirés au hasard dans toute la bibliothèque, l'utilisateur a jugé les voisins
+  convaincants le 2026-12-11.
+- Zones visibles sur la carte : basses, pads et percussions nettement séparés, plucks et claviers regroupés en bas.
+  Leads, effets et accords sont dispersés.
+- Premier passage complet : 87 s, dont 75 s d'empreintes sur le GPU. Passage suivant : 12 s, aucune empreinte refaite.
+- Voisins du même type, sur 5 : 62 % dans l'espace complet, 58 % sur la carte 2D, 22 % au hasard (hors `other`).
+  Par type : basses 82 %, percussions 78 %, pads 68 %, séquences 54 %, plucks 44 %, leads 39 %, claviers 36 %,
+  effets 27 %, accords 9 % (26 presets seulement).
+- Réglages UMAP : 18 combinaisons essayées (`n_neighbors` 15 à 60, `min_dist` 0,05 à 0,4, ancien et nouveau calcul).
+  Presque aucune différence : 53 à 57 % de presets du même type autour d'un point. Ceux de l'essai sont gardés.
+- umap 0.6 va changer son calcul par défaut : `compatibility_layout` est donc fixé dans `config.toml`.
+
+### Stockage
+- `data/embeddings/serum2.npy` contient l'identifiant du preset, l'origine (rendu + révision du modèle) et l'empreinte
+  côte à côte, dans un seul fichier remplacé d'un bloc.
+- Tables `sounds` (descripteurs et position), `neighbours` (20 par preset) et `guesses`. La vue `preset_types` donne le
+  type à utiliser, deviné ou non. `nebula.index --full` n'y touche pas.
+- Le modèle est lu dans `data/models/`, réseau coupé (`HF_HUB_OFFLINE`).
+
+### Types devinés
+- Mesure sur les presets déjà typés, hors `other` (1 862) :
+
+| Méthode | Bonnes réponses |
+|---|---|
+| Toujours « basse » | 41 % |
+| Texte contre audio, 2 ou 3 phrases par type | 48 % (38 % avec une seule) |
+| Vote des 9 voisins | 69 % |
+| Vote des 9 voisins, pris dans d'autres packs | 63 % |
+
+- Avec au moins 60 % des votes, les types devinés sont justes à 78-83 % pour `bass`, 84 % pour `pad` et 91-94 % pour `perc`
+  (premier chiffre : autres packs seulement). `lead` (58-60 %), `keys` et `pluck` sont trop peu fiables, `seq` (72 %) est juste
+  sous la limite de 75 % et `fx` n'a que 3 cas. Seuls les trois premiers sont écrits.
+- Sur les 71 presets sans type, 44 deviennent des basses. Les 27 autres restent sans type. La mesure porte sur des presets
+  au nom parlant : ceux-ci sont peut-être plus difficiles.
+
+### Recherche par texte
+- Mesure : part des 10 premiers résultats dont le nom contient le mot attendu, sur 19 recherches. 30 % avec les mots seuls,
+  38 % avec « the sound of … », 43 % avec « This is a sound of …. », retenu.
+- Très inégal : caisse claire et arpège 90 %, nappe 80 %, kick et chœur 70 %, mais 10 % pour piano électrique, orgue et cloches.
+
+### Descripteurs
+- Brillance (centre du spectre, compté en octaves), attaque (temps jusqu'à la moitié du niveau maximal) et durée (jusqu'à
+  20 dB sous le maximum). Ils expliquent une ressemblance, mais ne servent pas à calculer les voisins.
