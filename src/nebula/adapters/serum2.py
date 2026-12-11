@@ -12,11 +12,13 @@ this is an independent implementation. Differences are explained in NOTES.md.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import juce_state, xfer
-from .base import RenderProtocol, RenderResult
+from .. import config
+from . import fxp, juce_state, xfer
+from .base import PresetInfo, RenderProtocol, RenderResult
 from .xfer import Container
 
 # Processor keys that only exist when the preset uses the feature, so they are
@@ -25,6 +27,9 @@ from .xfer import Container
 OPTIONAL_PROCESSOR_KEYS = frozenset({"lfoPointModAssignments", "tuningData", "tuningName"})
 # Keys that exist in a preset file but belong to neither half.
 FILE_ONLY_KEYS = frozenset({"fileType"})
+PRESET_SUFFIXES = frozenset({".serumpreset", ".fxp"})
+SERUM1_REASON = "Serum 1 preset: Serum 2 cannot load it headless"
+EFFECT_REASON = "Serum 2 FX preset: an effect, not an instrument"
 _PRESET_LABELS = ("presetName", "presetAuthor", "presetDescription", "presetComment")
 
 
@@ -171,12 +176,43 @@ class Serum2Host:
 
 
 class Serum2Adapter:
-    """Adapter facade. `scan` arrives in phase 1, `fl_export` in phase 5."""
+    """Adapter facade. `fl_export` arrives in phase 5."""
 
     name = "serum2"
 
+    def __init__(self, root: Path | None = None):
+        self.root = root or Path(config.load()["serum2"]["presets"])
+
+    def scan(self) -> list[PresetInfo]:
+        """Every preset file under the library, without opening any."""
+
+        def fail(error: OSError):
+            # os.walk skips unreadable folders by default, and their presets would
+            # then look deleted.
+            raise error
+
+        found = []
+        for directory, _, files in os.walk(self.root, onerror=fail):
+            pack, *below = Path(directory).relative_to(self.root).parts or ("",)
+            for file in files:
+                path = Path(directory, file)
+                if path.suffix.lower() in PRESET_SUFFIXES and not file.startswith("."):
+                    found.append(PresetInfo(path, path.stem, pack, "/".join(below), path.stat().st_mtime_ns))
+        return sorted(found, key=lambda info: info.path)
+
     def metadata(self, path: Path) -> dict:
-        return metadata(path)
+        if path.suffix.lower() == ".fxp":
+            return {**fxp.read(path.read_bytes()), "tags": [], "status": "unsupported", "status_reason": SERUM1_REASON}
+        header = metadata(path)
+        is_effect = header.get("product") == "Serum2FX"
+        return {
+            "title": header.get("presetName", ""),
+            "author": header.get("presetAuthor", "").strip(),
+            "description": header.get("presetDescription", "").strip(),
+            "tags": header.get("tags", []),
+            "status": "unsupported" if is_effect else "indexed",
+            "status_reason": EFFECT_REASON if is_effect else "",
+        }
 
     def render(self, path: Path | None, out_path: Path, protocol: RenderProtocol) -> RenderResult:
         """Render one preset, or the init sound when `path` is None, in a subprocess."""

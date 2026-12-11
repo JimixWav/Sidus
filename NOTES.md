@@ -85,3 +85,51 @@ Validation à l'oreille : l'utilisateur a comparé les 5 presets jugés avec FL 
 - serum2vital (GPL-3.0) : principe du découpage, code réécrit. DawDreamer (GPL-3.0) est une
   dépendance : à prendre en compte pour la licence de l'app en phase 7.
 - serum-preset-packager : aucune licence détectée, aucun code repris.
+
+## 2026-12-11, phase 1 : index Serum 2
+
+Commandes : `.venv/bin/python -m nebula.index` (mise à jour, `--full` pour tout relire) et
+`.venv/bin/python scripts/phase1.py` (index complet, contrôles et `data/reports/phase1.html`).
+
+### Résultat
+- 1 660 fichiers = 1 655 presets en base + 5 écartés. Aucun fichier illisible. 64 sans type.
+- 1 032 `indexed` et 623 `unsupported` : 621 `.fxp` de Serum 1 et 2 presets d'effet
+  (`"product": "Serum2FX"`, dans `Factory/Template`).
+- Écartés, à la demande de l'utilisateur, car Serum ne peut pas les charger : 3 `.fxp` de l'effet
+  SerumFX (`XfsY`, pack Moonboy) et les 2 `PL_Phonk_Bell_JH`, faits pour d'autres plugins
+  (`ETRV` et `cjs3`).
+- Lecture complète : 1,5 s avec le rapport. Second passage : 0,1 s, rien à refaire.
+- Taille et date des 8 469 fichiers de la bibliothèque identiques avant et après.
+
+### `System/presets.db` de Serum 2
+- Tables `Presets`, `Locations`, `Tags`, `Presets_Tags`, `UserData` (notes). `location` + `name` +
+  `file_ext` retrouve 1 658 fichiers sur 1 660 (les 2 `PL_Phonk_Bell_JH` n'y sont pas).
+- `Tags` ne contient que de la technique : les 13 tags des en-têtes, plus `S1`, `S2` et `SerumFX`.
+- `Presets.category` (Bass, Pad, Pluck…) est remplie pour 1 171 presets. Elle suit presque toujours le
+  préfixe du nom (`BA` → Bass, `PL` → Pluck) et n'existe pas dans l'en-tête des fichiers. Elle sert
+  donc de corrigé pour nos règles, pas de source.
+- Ouverture avec `?mode=ro&immutable=1` : la date du dossier `System/` ne change pas.
+
+### Règles de type
+- Accord avec Serum sur les 1 168 presets comparables : 1 161 avec le nom avant le dossier, 1 118 dans
+  l'ordre inverse. Les dossiers mélangent les types (`User/Claviers` contient des pads, des arpèges et
+  des accords). D'où le changement d'ordre dans PLAN.md.
+- Les 7 écarts sont discutables plutôt que faux (`Brass Stab 1` : Brass pour Serum, `chord` ici).
+- Le tag `Arp` veut dire que l'arpégiateur est allumé, pas que le preset est une séquence : il est
+  ignoré comme les autres tags techniques.
+- Le nom retenu est celui du fichier, comme dans Serum. Le titre interne diffère souvent
+  (171 `.SerumPreset`) et ne sert qu'en dernier recours.
+
+### Format `.fxp` de Serum 1 (complète la phase 0)
+- En-tête de 60 octets, gros-boutiste : `CcnK`, taille, `FPCh`, version, identifiant du plugin, version du
+  plugin, nombre de paramètres, nom sur 28 octets, longueur du chunk. Puis le chunk zlib, sans
+  octet en trop, intact sur les 621 fichiers.
+- Taille décompressée : 172 736 (512 fichiers), 28 232 (73), 33 872 (24) ou 21 524 (12) octets.
+- Dans le chunk décompressé : auteur à l'octet 18 848 (48 octets), description à 18 896 (128 octets).
+  Vérifié contre `presets.db` : identiques sur les 621 fichiers.
+
+### Serum 1
+- Installé par l'utilisateur le 2026-12-11 (`Serum.vst3`, `Serum.vst`, `Serum.component`). Le rendu n'a
+  pas été testé pendant cette phase.
+- L'installation a créé `/Library/Audio/Presets/Xfer Records/Serum Presets/`, avec 458 `.fxp` d'usine.
+  Ils ne sont pas indexés : le scan ne couvre que le dossier de Serum 2.

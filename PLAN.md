@@ -42,10 +42,13 @@ Chaque phase se termine quand tous ses critères « Terminée quand » sont remp
 ## Phase 1 — Index Serum 2
 1. Scanner récursivement tous les .SerumPreset (Factory, User, packs) → table `presets`
    (id, plugin, path, sha1, mtime, name, author, pack, folder, tags, description,
-   category_raw, category, category_source, status).
+   category_raw, category, category_source, status, status_reason).
+   Les `.fxp` de Serum 1 sont indexés aussi, en statut `unsupported` tant qu'on ne sait pas les
+   rendre. Les `.fxp` d'un autre plugin sont écartés.
 2. Type normalisé parmi : bass, lead, pad, pluck, keys, fx, perc, seq, chord, other.
-   Déduit dans l'ordre : tags, puis dossiers, puis mots du nom (règles testées avec pytest).
-   `category_source` = tag | folder | name | none.
+   Déduit dans l'ordre : tags, puis mots du nom, puis dossiers (règles testées avec pytest).
+   Le nom passe avant le dossier : mesuré plus fiable, voir NOTES.md.
+   `category_source` = tag | name | folder | none.
 3. Mise à jour incrémentale : on ne retraite que ce qui est nouveau ou modifié (sha1/mtime).
    Les presets supprimés passent en statut `missing`.
 
@@ -132,8 +135,10 @@ licence, dépôt GitHub. Aucune donnée sous licence dans le dépôt ni dans l'a
 ---
 
 ## État
-- Phase 0 : terminée le 2026-12-11 (go). DawDreamer + VST3, environ 0,7 s par preset. Reste à décider : le sort des 626 `.fxp` (voir NOTES.md)
-- Phase 1 : à faire
+- Phase 0 : terminée le 2026-12-11 (go). DawDreamer + VST3, environ 0,7 s par preset.
+- Phase 1 : terminée le 2026-12-11. 1 655 presets en base, 5 fichiers écartés, 64 presets sans type.
+  1 032 sont prêts pour la phase 2. Les 621 `.fxp` de Serum 1 attendent un test de rendu avec
+  Serum 1, installé le même jour
 - Phase 2 : à faire
 - Phase 3 : à faire
 - Phase 4 : à faire

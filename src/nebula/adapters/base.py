@@ -27,9 +27,30 @@ class RenderResult:
     info: dict = field(default_factory=dict)
 
 
-class Adapter(Protocol):
-    """`scan` and `fl_export` arrive in phases 1 and 5."""
+@dataclass(frozen=True)
+class PresetInfo:
+    """A preset file found by `scan`, before it is opened."""
 
-    def metadata(self, path: Path) -> dict: ...
+    path: Path
+    name: str  # file name without extension: what the synth's own browser shows
+    pack: str  # first folder under the preset root, "" at the root itself
+    folder: str  # path below the pack, "" when directly in it
+    mtime_ns: int
+
+
+class NotAPreset(ValueError):
+    """The file belongs to another plugin: it must stay out of the index."""
+
+
+class Adapter(Protocol):
+    """`fl_export` arrives in phase 5."""
+
+    name: str
+
+    def scan(self) -> list[PresetInfo]: ...
+
+    def metadata(self, path: Path) -> dict:
+        """title, author, description, tags, status and status_reason."""
+        ...
 
     def render(self, path: Path | None, out_path: Path, protocol: RenderProtocol) -> RenderResult: ...
