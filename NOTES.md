@@ -443,3 +443,16 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
   échoue (« /bin/sh^M: bad interpreter »). Passer `"\n"` en dernier argument.
 - La page interroge l'état chaque seconde. Rafraîchissement terminé : elle relit `map.json`, garde la vue (sauf après
   une réorganisation), et propose « Nouveaux (n) » pour ne voir que les presets ajoutés.
+
+### Essai dans FL Studio de l'étape 4c (2026-12-12)
+- Verdict de l'utilisateur : « Tout marche ». Preuves dans `data/logs/refresh.log` et `plugin.log` :
+  - deux clics sur Rafraîchir sans rien de nouveau (00:32:33 et 00:32:35) : « Carte à jour » en 1 s ;
+  - l'utilisateur a enregistré dans Serum 2 deux variantes de presets existants, « REESE - Wet Highs Test 1 » et
+    « REESE - With Impact 2 Test ». Serum les a rangées à côté des originaux (`Kulture Samples/Reeses`), pas dans User ;
+  - rafraîchissement suivant (00:35:36) : 2 nouveaux, 2 rendus en 2 s, modèle chargé et 2 sons entendus en 6 s,
+    8 s en tout (estimation 21 s). Carte : 2 111 presets ;
+  - chaque variante a pour plus proche voisin son original et se place à côté de lui : 0,009 de « REESE - Wet Highs »,
+    0,014 de « REESE - With Impact 2 » (carte de largeur 1) ;
+  - glisser-déposer des deux nouveaux presets vers Serum réussi (00:33:25 et 00:34:17 pour les originaux, puis les
+    nouveaux après le rafraîchissement).
+- Non essayés dans FL : Arrêter, Réorganiser, les favoris.
