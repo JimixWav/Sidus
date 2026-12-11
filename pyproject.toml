@@ -21,6 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest"]
+plugin = ["cmake==4.5.1", "ninja==1.13.2"]  # build tools of the VST3, see scripts/plugin.py
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="fr"><meta charset="utf-8"><title>Nebula+</title>
+<meta name="viewport" content="width=device-width">
+<style>
+:root { color-scheme: light; --page:#f6f6f6; --surface:#fff; --ink:#191919; --soft:#666; --line:#d9d9d9; --accent:#257de0; --good:#00875a; --bad:#c9372c; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#101010; --surface:#191919; --ink:#efefef; --soft:#9c9c9c; --line:#383838; --accent:#338ced; --good:#2fbf8a; --bad:#f2675c; } }
+* { box-sizing: border-box; }
+body { font: 15px/1.45 system-ui; margin: 0; padding: 1rem 1.2rem; background: var(--page); color: var(--ink); -webkit-user-select: none; user-select: none; }
+h1 { font-size: 1.3rem; margin: 0 0 .2rem; } h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
+p { margin: .2rem 0 .6rem; color: var(--soft); max-width: 75ch; }
+main { display: grid; grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr)); gap: 1rem; margin-top: 1rem; }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem; }
+.row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0; }
+button, input { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .35rem .7rem; }
+button { cursor: pointer; } button:hover { border-color: var(--soft); }
+:is(button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type=text] { width: 100%; -webkit-user-select: text; user-select: text; }
+input[type=range] { flex: 1; padding: 0; }
+.status { font-variant-numeric: tabular-nums; }
+.ok { color: var(--good); } .bad { color: var(--bad); }
+.tile { display: block; width: 100%; text-align: left; margin-top: .5rem; padding: .6rem .8rem; cursor: grab; -webkit-user-drag: none; touch-action: none; }
+.tile small { display: block; color: var(--soft); overflow-wrap: anywhere; }
+.tile.dragging { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+</style>
+<h1>Nebula+ : essai du plugin</h1>
+<p>Quatre vérifications avant de construire la carte. Chaque résultat est aussi écrit dans <code>data/logs/plugin.log</code>.</p>
+<p id="where" class="bad"></p>
+<main>
+<section>
+<h2>1. Le son passe par le mixeur</h2>
+<p>Le son doit sortir sur la piste du mixeur reliée à ce canal.</p>
+<div class="row" id="listen"></div>
+<div class="row"><label for="volume">Volume</label><input id="volume" type="range" min="-48" max="12" step="0.5" value="0"><span id="volumeText" class="status">0 dB</span></div>
+<p class="status" id="audio"></p>
+<p class="status" id="running"></p>
+</section>
+<section>
+<h2>2. Le clavier</h2>
+<p>Clique dans le champ et tape « reese bass ». La barre d'espace doit écrire un espace, sans lancer la lecture de FL.</p>
+<input id="typing" type="text" placeholder="Tape ici" autocomplete="off" spellcheck="false">
+<p class="status" id="typed"></p>
+</section>
+<section>
+<h2>3. Glisser un preset vers Serum</h2>
+<p>Attrape une tuile et lâche-la sur la fenêtre de Serum. Le nom du preset doit changer dans Serum, et le son aussi.</p>
+<div id="tiles"></div>
+<p class="status" id="dragged"></p>
+</section>
+<section>
+<h2>4. Afficher dans le Finder</h2>
+<p>Ouvre le Finder sur le fichier du preset.</p>
+<div class="row" id="reveal"></div>
+</section>
+</main>
+<script src="bridge.js"></script>
+<script>
+"use strict";
+const $ = q => document.querySelector(q);
+// Presets of the drag test: a Serum 2 file and a Serum 1 file, both with a render.
+const TEST_PRESETS = [375, 1892];
+const presets = {};
+
+function button(text, onclick) { const b = document.createElement("button"); b.textContent = text; b.onclick = onclick; return b; }
+
+async function setUp() {
+  if (!nebula.inPlugin) $("#where").textContent = "Page ouverte hors du plugin : les boutons ne font rien.";
+  for (const id of TEST_PRESETS) {
+    const p = await nebula.preset(id);
+    if (!p) { $("#where").textContent = `Preset ${id} introuvable dans data/nebula.db.`; continue; }
+    presets[id] = p;
+    $("#listen").append(button(`Écouter ${p.name}`, async () => { if (!await nebula.play(id)) $("#audio").textContent = `Pas de rendu pour ${p.name}.`; }));
+    $("#reveal").append(button(p.name, () => nebula.reveal(id)));
+    $("#tiles").append(tile(p));
+  }
+  $("#listen").append(button("Stop", () => nebula.stop()));
+  const status = await nebula.status();
+  $("#volume").value = status.volume;
+  showVolume(status.volume);
+  setInterval(poll, 250);
+}
+
+// Status: if the number of blocks stops growing, FL is not running the plug-in (Smart disable?).
+let lastBlocks = -1, stalls = 0;
+async function poll() {
+  const s = await nebula.status();
+  const playing = s.playing ? ` ▶ ${presets[s.playing] ? presets[s.playing].name : s.playing}` : "";
+  $("#audio").textContent = `Audio : ${Math.round(s.sampleRate).toLocaleString("fr")} Hz, ${s.blocks.toLocaleString("fr")} blocs traités${playing}`;
+  stalls = s.blocks === lastBlocks ? stalls + 1 : 0;
+  lastBlocks = s.blocks;
+  const running = $("#running");
+  running.textContent = stalls >= 4 ? "FL ne fait plus tourner le plugin : le son ne peut pas sortir." : "FL fait tourner le plugin.";
+  running.className = "status " + (stalls >= 4 ? "bad" : "ok");
+  if (document.activeElement !== $("#volume") && Math.abs($("#volume").value - s.volume) > 0.01) { $("#volume").value = s.volume; showVolume(s.volume); }
+}
+
+function showVolume(db) { $("#volumeText").textContent = `${Number(db) > 0 ? "+" : ""}${Number(db).toFixed(1).replace(".", ",")} dB`; }
+$("#volume").oninput = e => { showVolume(e.target.value); nebula.setVolume(Number(e.target.value)); };
+
+$("#typing").addEventListener("keydown", e => { $("#typed").textContent = `Touche reçue : « ${e.key === " " ? "espace" : e.key} »`; });
+$("#typing").addEventListener("input", e => { $("#typed").textContent = `Texte : « ${e.target.value} »`; nebula.log(`typed: ${JSON.stringify(e.target.value)}`); });
+
+// A drag starts natively once the mouse has moved a few pixels with the button down.
+function tile(p) {
+  const t = document.createElement("div");
+  t.className = "tile"; t.setAttribute("role", "button"); t.tabIndex = 0;
+  t.textContent = p.name;
+  const small = document.createElement("small"); small.textContent = p.path; t.append(small);
+  let press = null;
+  t.addEventListener("pointerdown", e => { if (e.button === 0) press = { x: e.clientX, y: e.clientY, sent: false }; });
+  t.addEventListener("pointermove", async e => {
+    if (!press || press.sent || !(e.buttons & 1) || Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4) return;
+    press.sent = true;
+    t.classList.add("dragging");
+    const r = await nebula.startDrag(p.id);
+    $("#dragged").textContent = r.ok ? `Glisser lancé : ${p.name}` : `Glisser impossible : ${r.reason}`;
+    $("#dragged").className = "status " + (r.ok ? "ok" : "bad");
+  });
+  const end = () => { press = null; t.classList.remove("dragging"); };
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) t.addEventListener(type, end);
+  return t;
+}
+
+setUp();
+</script>
+</html>

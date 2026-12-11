@@ -14,3 +14,7 @@ __pycache__/
 .pytest_cache/
 # macOS
 .DS_Store
+# JUCE and other downloaded sources
+third_party/
+# CMake builds
+build/

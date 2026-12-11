@@ -90,33 +90,53 @@ voisins se ressemblent, et les grandes familles (basses, pads, plucks…) formen
 
 ---
 
-## Phase 4 — App
-Fenêtre PySide6 + pyqtgraph qui s'ouvre en moins de 2 s (tout est précalculé) :
-- carte avec déplacement et zoom, mini-vue d'ensemble, couleurs par type avec légende ;
-- clic = sélection + écoute ; Maj + survol = écoute au survol ; volume réglable ;
-- panneau « Proches de » avec navigation aux flèches ;
-- filtres plugin / type / pack ; recherche par nom ou tag ; recherche texte CLAP ;
-- favoris ; fenêtre « toujours au premier plan » (épingle) ;
-- glisser un preset hors de l'app (QDrag avec l'URL du fichier) et « Afficher dans le Finder ».
+## Phase 4 — Plugin VST3 dans FL Studio
+Changement de cap validé par l'utilisateur le 2026-12-11 : la carte est d'abord un plugin qui s'ouvre
+dans FL Studio, pas une app à côté. Plugin VST3 arm64 en C++ (JUCE 9), dont l'interface est une page web
+reprise de la carte de la phase 3. Tout est précalculé : la fenêtre s'ouvre en moins de 2 s.
 
-**Terminée quand :** l'utilisateur s'en est servi pendant une vraie session dans FL et liste
-ce qui manque.
+4a. Plugin minimal : il s'ouvre dans FL, joue un rendu par la piste du mixeur, accepte du texte au clavier
+    et laisse glisser un fichier preset. Test dans FL : Smart disable, clavier, glisser un preset sur Serum 1
+    et Serum 2 (c'est l'essai 5a).
+4b. La carte :
+    - déplacement, zoom, mini-vue d'ensemble, couleurs par type (3 au plus, sur fond gris) avec légende ;
+    - clic = sélection + écoute ; Maj + survol = écoute au survol ; volume (paramètre du plugin) ;
+    - panneau « Proches de » avec navigation aux flèches ;
+    - filtres synthé / type / pack / favoris ; recherche par nom, pack ou tag ; favoris ;
+    - glisser un preset vers Serum, « Afficher dans le Finder » ;
+    - rien ne joue pendant un export de FL.
+4c. Rafraîchir : le plugin lance `nebula.refresh` (index, rendu, analyse, export de la carte) dans un
+    processus séparé, en priorité basse et avec 4 rendus en parallèle. Progression visible, un seul
+    rafraîchissement à la fois, reprise après interruption, il continue si FL est fermé. Confirmation
+    demandée si la durée estimée dépasse 10 minutes.
+    Carte figée : les points existants ne bougent plus, un nouveau preset se place parmi ses 10 sons les
+    plus proches (mesure dans NOTES.md). Bouton séparé « Réorganiser la carte » : recalcul complet, en
+    partant des positions actuelles.
+4d. Installation dans `~/Library/Audio/Plug-Ins/VST3/Nebula+.vst3` : seule écriture autorisée hors de
+    data/, accordée par l'utilisateur le 2026-12-11. FL doit être fermé pour remplacer le plugin.
+
+Reportés : la recherche texte CLAP (elle ne doit pas ralentir l'ouverture du plugin), l'épingle
+(inutile, la fenêtre est dans FL).
+
+**Terminée quand :** l'utilisateur s'est servi du plugin pendant une vraie session dans FL Studio,
+rafraîchissement avec de nouveaux presets compris, et a listé ce qui manque.
 
 ---
 
 ## Phase 5 — Envoi vers FL Studio
-5a. Glisser un .SerumPreset depuis l'app sur la fenêtre de Serum 2 ouverte dans FL :
-    l'utilisateur teste, on note le résultat.
+5a. Glisser un preset depuis le plugin sur la fenêtre de Serum ouverte dans FL : testé en phase 4 (4a).
 5b. Génération de .fst :
     1. Analyser les modèles de fl_templates/ (même format d'événements que les .flp, voir
        PyFLP) et repérer le bloc d'état du plugin.
     2. Comparer ce bloc à l'état produit par l'hôte de la phase 0 pour le même preset.
     3. Générer des .fst pour 3 presets → l'utilisateur les glisse dans le Channel Rack.
-    4. Si ça marche : bouton « Ouvrir dans FL » qui génère le .fst à la demande, et option
-       d'export en lot dans un sous-dossier « Nebula+ » des Plugin presets de FL. C'est la
-       seule écriture autorisée hors de data/, et seulement après accord explicite.
+    4. Si ça marche : le plugin génère le .fst à la demande et on le glisse depuis la carte sur le
+       Channel Rack, ce qui crée un vrai canal Serum. Option d'export en lot dans un sous-dossier
+       « Nebula+ » des Plugin presets de FL, seulement après accord explicite.
+5c. En option, à décider après 5b : héberger Serum 1 et 2 dans le plugin pour charger le preset au clic.
+    Inconvénient : les projets FL dépendraient alors de Nebula+.
 
-**Terminée quand :** glisser un preset depuis l'app crée dans FL un canal Serum 2 avec le bon son.
+**Terminée quand :** glisser un preset depuis le plugin crée dans FL un canal Serum 2 avec le bon son.
 
 ---
 
@@ -133,8 +153,10 @@ sont pertinents à l'oreille.
 ---
 
 ## Phase 7 — Partage
-App .app empaquetée, premier lancement guidé (choix des dossiers puis analyse), README,
-licence, dépôt GitHub. Aucune donnée sous licence dans le dépôt ni dans l'app.
+Plugin et chaîne Python empaquetés : page intégrée au plugin, chemin du projet réglable (aujourd'hui
+compilé dans le plugin), premier lancement guidé (choix des dossiers puis analyse), README, licence,
+dépôt GitHub. Aucune donnée sous licence dans le dépôt ni dans le plugin. Licence de JUCE à trancher :
+AGPLv3 (code publié, compatible avec DawDreamer en GPL-3.0) ou licence Starter.
 
 ---
 
@@ -151,7 +173,7 @@ licence, dépôt GitHub. Aucune donnée sous licence dans le dépôt ni dans l'a
   par l'utilisateur sur 10 presets au hasard. Basses, pads et percussions forment des zones nettes ; leads, effets et
   accords sont dispersés. Type deviné pour 44 des 71 presets sans type, 27 restent sans type. La recherche par texte
   fonctionne, avec des résultats inégaux
-- Phase 4 : à faire
+- Phase 4 : en cours. Nouveau cap le 2026-12-11 : plugin VST3 dans FL Studio (JUCE 9, interface web)
 - Phase 5 : à faire
 - Phase 6 : à faire
 - Phase 7 : à faire

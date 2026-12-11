@@ -291,3 +291,55 @@ et types devinés ; `--full` ; `--search "dark drone"`), `.venv/bin/python scrip
 ### Descripteurs
 - Brillance (centre du spectre, compté en octaves), attaque (temps jusqu'à la moitié du niveau maximal) et durée (jusqu'à
   20 dB sous le maximum). Ils expliquent une ressemblance, mais ne servent pas à calculer les voisins.
+
+## 2026-12-11, phase 4 : le plugin VST3
+
+Nouveau cap validé par l'utilisateur : la carte devient un plugin VST3 ouvert dans FL Studio.
+Commandes : `.venv/bin/python scripts/plugin.py build | test | install`.
+
+### Outils et licences
+- Seulement les outils en ligne de commande d'Apple (clang 21, Swift 6.4), ni Xcode ni CMake. Ils suffisent :
+  JUCE 9.0.7 + CMake 4.5.1 + Ninja 1.13.2 (wheels PyPI dans `.venv/`) compilent le VST3 arm64 en 64 s
+  (8 cœurs), sans erreur. Signature ad hoc posée par JUCE, `codesign -v --strict` passe.
+- JUCE 9.0.7 (2026-12-07), `juce-9.0.7-osx.zip`, 59 Mo, sha256 `e343b056…8bbb` vérifié, dans `third_party/`
+  (ignoré par git). Modules sous AGPLv3 ou licence JUCE 9 (Starter gratuite jusqu'à 20 000 $ par an).
+  Utilisé ici sous AGPLv3 : rien à accepter, à trancher en phase 7. Le SDK VST3 est sous MIT depuis la 3.8.
+- Le pont JavaScript de JUCE (`webview-interop`) n'est pas repris : `plugin/ui/bridge.js` réécrit les deux
+  messages qu'il utilise (`__juce__invoke`, `__juce__complete`), lus dans `juce_WebBrowserComponent.cpp`.
+
+### FL Studio et les plugins (manuel en ligne et binaire, en lecture seule)
+- Les VST3 ne sont cherchés que dans les dossiers standard ; les chemins ajoutés à la main ne valent que pour
+  les VST 1 et 2 (`envsettings_files.htm`). `~/Library/Audio/Plug-Ins/VST3` est un dossier standard
+  (`basics_externalplugins.htm`), et `FLEngine_x64.dylib` contient les deux chaînes `/Library/Audio/Plug-Ins/VST3/`
+  et `Library/Audio/Plug-Ins/VST3/`. Le dossier n'existait pas : créé à l'installation, sans mot de passe.
+- FL a le droit `disable-library-validation` : un plugin signé ad hoc devrait se charger.
+- « Smart disable » peut arrêter un plugin qui ne reçoit pas de notes (manuel) : la page d'essai affiche le
+  nombre de blocs audio traités pour le voir.
+- Une vue web (WKWebView) écrit son cache dans les dossiers de l'application hôte (`~/Library/WebKit/`,
+  `~/Library/Caches/` sous l'identifiant de FL). La page n'utilise ni `localStorage` ni cookies : l'état
+  et les favoris passent par le plugin.
+
+### Glisser un preset vers Serum
+- Serum 2 est fait avec VSTGUI et contient des classes `FileDropTarget` et `GlobalDropTarget` ; Serum 1 (JUCE)
+  contient `FileDragAndDropTarget`. Seul le dépôt d'un `.SerumPack` est documenté : à essayer dans FL.
+- Glisser un fichier hors d'une vue web : la page prévient le plugin, qui lance le glisser natif
+  (`NativeDrag.mm`). AppKit exige l'événement souris de départ ; s'il manque, on en fabrique un. Le
+  plugin rend ensuite un « bouton relâché » à la vue web, qui sinon croit le bouton toujours enfoncé.
+
+### Carte stable (mesure jetable sur les vraies empreintes, rien n'a été écrit)
+Retirer des presets, recalculer, puis les remettre. La carte fait 1 de large.
+
+| Méthode | Déplacement des anciens points (médiane) | Même type autour d'un nouveau point (200 ajoutés) |
+|---|---|---|
+| Recalcul complet, 20 ajoutés | 0,11 | |
+| Recalcul complet, 200 ajoutés | 0,56 | 51 % |
+| Carte figée, nouveau point au milieu de ses 10 plus proches | 0 | 50 % |
+| Carte figée, `umap.transform` | 0 | 49 % |
+| Recalcul en partant des anciennes positions | 0,06 | 50 % |
+
+Retenu : carte figée, nouveau point au milieu de ses 10 sons les plus proches (pondéré vers le groupe le
+plus dense). Le recalcul à partir des anciennes positions sert au bouton « Réorganiser la carte ».
+
+### Défaut trouvé par les tests
+- « Stop » juste après un clic n'annulait pas le son en cours de chargement : il partait quand même.
+  Corrigé (`PreviewPlayer::stop` annule aussi le son en attente), test « play then stop » ajouté.

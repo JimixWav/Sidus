@@ -1,0 +1,299 @@
+// Unit tests of the plug-in parts that need no host. Run by `scripts/plugin.py test`,
+// and by tests/test_plugin.py. Exit code 0 when every test passes.
+
+#include "PresetLibrary.h"
+#include "PreviewPlayer.h"
+
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <sqlite3.h>
+
+using namespace nebula;
+
+namespace
+{
+std::unique_ptr<Clip> sine (double rate, double seconds, double hz, int presetId)
+{
+    auto clip = std::make_unique<Clip>();
+    clip->sampleRate = rate;
+    clip->presetId = presetId;
+    clip->audio.setSize (2, (int) (rate * seconds));
+
+    for (int i = 0; i < clip->audio.getNumSamples(); ++i)
+    {
+        const auto v = 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * hz * i / rate);
+        clip->audio.setSample (0, i, v);
+        clip->audio.setSample (1, i, v);
+    }
+
+    return clip;
+}
+
+/** Renders `seconds` of the player in blocks of 512, as a host would. */
+juce::AudioBuffer<float> run (PreviewPlayer& player, double seconds, float gain = 1.0f)
+{
+    const auto rate = player.getSampleRate();
+    juce::AudioBuffer<float> out (2, (int) (rate * seconds));
+    out.clear();
+
+    for (int start = 0; start < out.getNumSamples(); start += 512)
+    {
+        juce::AudioBuffer<float> block (2, juce::jmin (512, out.getNumSamples() - start));
+        block.clear();
+        player.render (block, 0, block.getNumSamples(), gain);
+
+        for (int ch = 0; ch < 2; ++ch)
+            out.copyFrom (ch, start, block, ch, 0, block.getNumSamples());
+    }
+
+    return out;
+}
+
+int zeroCrossings (const juce::AudioBuffer<float>& audio, int from, int to)
+{
+    int count = 0;
+
+    for (int i = from + 1; i < to; ++i)
+        if ((audio.getSample (0, i - 1) < 0.0f) != (audio.getSample (0, i) < 0.0f))
+            ++count;
+
+    return count;
+}
+} // namespace
+
+class PreviewPlayerTests final : public juce::UnitTest
+{
+public:
+    PreviewPlayerTests() : UnitTest ("PreviewPlayer") {}
+
+    void runTest() override
+    {
+        beginTest ("plays a clip with a short fade in, then stops at its end");
+        {
+            PreviewPlayer player;
+            player.setSampleRate (48000.0);
+            player.play (sine (48000.0, 0.5, 440.0, 7));
+            const auto out = run (player, 1.0);
+            expectEquals (player.playingPreset(), 0);
+            expect (std::abs (out.getSample (0, 0)) < 1e-6f, "starts from silence");
+            expect (out.getMagnitude (0, 1000, 10000) > 0.45f, "then plays at full level");
+            expect (out.getMagnitude (0, 24100, 23900) < 1e-6f, "silent after the clip");
+            player.collectGarbage();
+            expectEquals (Clip::alive.load(), 0);
+        }
+
+        beginTest ("reports the preset being heard");
+        {
+            PreviewPlayer player;
+            player.setSampleRate (44100.0);
+            player.play (sine (44100.0, 1.0, 220.0, 42));
+            run (player, 0.1);
+            expectEquals (player.playingPreset(), 42);
+        }
+
+        beginTest ("stop fades out within 10 ms");
+        {
+            PreviewPlayer player;
+            player.setSampleRate (48000.0);
+            player.play (sine (48000.0, 2.0, 440.0, 1));
+            run (player, 0.1);
+            player.stop();
+            const auto out = run (player, 0.1);
+            expect (out.getMagnitude (0, 0, 240) > 0.0f, "fades rather than cutting");
+            expect (out.getMagnitude (0, 520, out.getNumSamples() - 520) < 1e-6f, "silent after the fade");
+            expectEquals (player.playingPreset(), 0);
+        }
+
+        beginTest ("a new clip replaces the one playing, and every clip is freed");
+        {
+            {
+                PreviewPlayer player;
+                player.setSampleRate (48000.0);
+
+                for (int i = 1; i <= 200; ++i)
+                {
+                    player.play (sine (48000.0, 1.0, 100.0 + i, i));
+                    run (player, 0.02);
+                    player.collectGarbage();
+                }
+
+                expectEquals (player.playingPreset(), 200);
+                expect (Clip::alive.load() <= 3, "no pile-up of old clips");
+            }
+            expectEquals (Clip::alive.load(), 0);
+        }
+
+        beginTest ("stop then play: the new clip plays");
+        {
+            PreviewPlayer player;
+            player.setSampleRate (48000.0);
+            player.play (sine (48000.0, 1.0, 440.0, 1));
+            run (player, 0.05);
+            player.stop();
+            player.play (sine (48000.0, 1.0, 440.0, 2));
+            run (player, 0.05);
+            expectEquals (player.playingPreset(), 2);
+        }
+
+        beginTest ("play then stop: silence");
+        {
+            PreviewPlayer player;
+            player.setSampleRate (48000.0);
+            player.play (sine (48000.0, 1.0, 440.0, 1));
+            player.stop();
+            const auto out = run (player, 0.1);
+            expect (out.getMagnitude (0, 0, out.getNumSamples()) < 1e-6f);
+        }
+
+        beginTest ("a clip made for another sample rate is dropped");
+        {
+            PreviewPlayer player;
+            player.setSampleRate (48000.0);
+            player.play (sine (44100.0, 1.0, 440.0, 3));
+            const auto out = run (player, 0.1);
+            expect (out.getMagnitude (0, 0, out.getNumSamples()) < 1e-6f);
+            player.collectGarbage();
+            expectEquals (Clip::alive.load(), 0);
+        }
+
+        beginTest ("silence() stops at once, for offline rendering");
+        {
+            PreviewPlayer player;
+            player.setSampleRate (48000.0);
+            player.play (sine (48000.0, 1.0, 440.0, 1));
+            run (player, 0.05);
+            player.silence();
+            const auto out = run (player, 0.05);
+            expect (out.getMagnitude (0, 0, out.getNumSamples()) < 1e-6f);
+            expectEquals (player.playingPreset(), 0);
+        }
+
+        beginTest ("gain is applied");
+        {
+            PreviewPlayer player;
+            player.setSampleRate (48000.0);
+            player.play (sine (48000.0, 1.0, 440.0, 1));
+            const auto out = run (player, 0.5, 0.25f);
+            expectWithinAbsoluteError (out.getMagnitude (0, 2000, 10000), 0.125f, 0.002f);
+        }
+
+        beginTest ("a FLAC file at 44.1 kHz plays at the right pitch and length at 48 kHz");
+        {
+            auto file = juce::File::createTempFile (".flac");
+            {
+                const auto source = sine (44100.0, 2.0, 441.0, 0);
+                juce::FlacAudioFormat flac;
+                std::unique_ptr<juce::OutputStream> stream (file.createOutputStream().release());
+                auto writer = flac.createWriterFor (stream, juce::AudioFormatWriterOptions{}
+                                                                .withSampleRate (44100.0)
+                                                                .withNumChannels (2)
+                                                                .withBitsPerSample (24));
+                expect (writer != nullptr);
+
+                if (writer != nullptr)
+                    writer->writeFromAudioSampleBuffer (source->audio, 0, source->audio.getNumSamples());
+            }
+
+            juce::AudioFormatManager formats;
+            formats.registerBasicFormats();
+            const auto clip = loadClip (file, 48000.0, 9, formats);
+            expect (clip != nullptr);
+
+            if (clip != nullptr)
+            {
+                expectEquals (clip->audio.getNumSamples(), 96000);
+                expectEquals (clip->presetId, 9);
+                // 441 Hz: 882 crossings per second. One second taken in the middle.
+                expectWithinAbsoluteError (zeroCrossings (clip->audio, 48000, 96000 - 1), 882, 2);
+                // The timing of the file is kept: no delay from the resampler.
+                int first = 0;
+                while (first < 1000 && std::abs (clip->audio.getSample (0, first)) < 0.01f) ++first;
+                expect (first < 10, "starts at once, found " + juce::String (first));
+            }
+
+            file.deleteFile();
+        }
+
+        beginTest ("an unreadable file gives no clip");
+        {
+            auto file = juce::File::createTempFile (".flac");
+            file.replaceWithText ("not audio");
+            juce::AudioFormatManager formats;
+            formats.registerBasicFormats();
+            expect (loadClip (file, 48000.0, 1, formats) == nullptr);
+            expect (loadClip (juce::File ("/nonexistent/x.flac"), 48000.0, 1, formats) == nullptr);
+            file.deleteFile();
+        }
+    }
+};
+
+class PresetLibraryTests final : public juce::UnitTest
+{
+public:
+    PresetLibraryTests() : UnitTest ("PresetLibrary") {}
+
+    void runTest() override
+    {
+        auto dir = juce::File::createTempFile ("");
+        dir.createDirectory();
+        const auto file = dir.getChildFile ("nebula.db");
+
+        beginTest ("finds a preset by id, read-only");
+        {
+            sqlite3* db = nullptr;
+            sqlite3_open (file.getFullPathName().toRawUTF8(), &db);
+            sqlite3_exec (db, "CREATE TABLE presets (id INTEGER PRIMARY KEY, plugin TEXT, name TEXT, path TEXT);"
+                              "INSERT INTO presets VALUES (12, 'serum2', 'Bass é', '/x/Bass é.SerumPreset');",
+                          nullptr, nullptr, nullptr);
+            sqlite3_close (db);
+            const auto before = file.getLastModificationTime();
+
+            PresetLibrary library (file);
+            const auto found = library.find (12);
+            expect (found.has_value());
+
+            if (found)
+            {
+                expectEquals (found->plugin, juce::String ("serum2"));
+                expectEquals (found->name, juce::String::fromUTF8 ("Bass é"));
+                expectEquals (found->path, juce::String::fromUTF8 ("/x/Bass é.SerumPreset"));
+            }
+
+            expect (! library.find (13).has_value());
+            expect (file.getLastModificationTime() == before, "the database is not written");
+        }
+
+        beginTest ("no database: nothing found, and no file created");
+        {
+            const auto missing = dir.getChildFile ("missing.db");
+            expect (! PresetLibrary (missing).find (1).has_value());
+            expect (! missing.exists());
+        }
+
+        beginTest ("render paths");
+        {
+            const Paths paths { juce::File ("/p") };
+            expectEquals (paths.render ("serum2", 5).getFullPathName(), juce::String ("/p/data/renders/serum2/5.flac"));
+            expectEquals (paths.ui().getFullPathName(), juce::String ("/p/plugin/ui"));
+        }
+
+        dir.deleteRecursively();
+    }
+};
+
+static PreviewPlayerTests previewPlayerTests;
+static PresetLibraryTests presetLibraryTests;
+
+int main()
+{
+    juce::UnitTestRunner runner;
+    runner.setAssertOnFailure (false);
+    runner.runTests ({ &previewPlayerTests, &presetLibraryTests });  // not JUCE's own tests
+
+    int failures = 0;
+
+    for (int i = 0; i < runner.getNumResults(); ++i)
+        failures += runner.getResult (i)->failures;
+
+    std::printf ("%s: %d failure(s)\n", failures == 0 ? "PASSED" : "FAILED", failures);
+    return failures == 0 ? 0 : 1;
+}
