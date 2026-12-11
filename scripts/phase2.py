@@ -22,6 +22,7 @@ import soundfile
 from phase0 import snapshot
 
 from sidus import batch, config, index
+from sidus.reasons import french
 from sidus.adapters.serum2 import Serum2Adapter
 
 DATA = config.data_dir()
@@ -60,23 +61,6 @@ def pick_fifty(db: sqlite3.Connection) -> set[int]:
                     chosen.add(groups[kind].pop(0))
                     count += 1
     return chosen
-
-
-def french(reason: str) -> str:
-    for english, translation in {
-        "silent": "muet",
-        "invalid audio: NaN or infinite samples": "audio invalide",
-        "missing file": "fichier introuvable",
-        "parameters differ after loading": "paramètres différents après chargement",
-        "sounds like the init preset": "presque identique à l'init",
-        "runaway level": "niveau anormal",
-        "timeout after": "délai dépassé :",
-        "worker died": "Serum a planté",
-        " dB apart": " dB d'écart",
-        " peak)": " de crête)",
-    }.items():
-        reason = reason.replace(english, translation)
-    return reason
 
 
 def player(path: Path) -> str:

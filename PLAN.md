@@ -174,7 +174,9 @@ AGPLv3 (code publié, compatible avec DawDreamer en GPL-3.0) ou licence Starter.
   accords sont dispersés. Type deviné pour 44 des 71 presets sans type, 27 restent sans type. La recherche par texte
   fonctionne, avec des résultats inégaux
 - Phase 4 : en cours. Nouveau cap le 2026-12-11 : plugin VST3 dans FL Studio (JUCE 9, interface web).
-  4a validée dans FL le 2026-12-11 (son, clavier, glisser vers Serum). Projet renommé Sidus le même jour
+  4a validée dans FL le 2026-12-11 (son, clavier, glisser vers Serum). Projet renommé Sidus le même jour.
+  4b écrite le 2026-12-12 (carte, voisins, filtres, recherche, favoris), essayée dans le navigateur ;
+  essai dans FL à faire
 - Phase 5 : à faire
 - Phase 6 : à faire
 - Phase 7 : à faire

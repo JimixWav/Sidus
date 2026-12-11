@@ -76,10 +76,13 @@ std::optional<juce::WebBrowserComponent::Resource> SidusEditor::provide (const j
 {
     const auto root = owner.paths.ui();
     const auto relative = url.upToFirstOccurrenceOf ("?", false, false).trimCharactersAtStart ("/");
-    const auto file = root.getChildFile (relative.isEmpty() ? "index.html" : relative);
 
-    // Only the files of plugin/ui/, whatever the page asks for.
-    if (! file.isAChildOf (root) || ! file.existsAsFile())
+    // The map exported by sidus.mapdata, read again each time the page asks.
+    const auto file = relative == "data/map.json" ? owner.paths.map()
+                                                   : root.getChildFile (relative.isEmpty() ? "index.html" : relative);
+
+    // Otherwise only the files of plugin/ui/, whatever the page asks for.
+    if ((file != owner.paths.map() && ! file.isAChildOf (root)) || ! file.existsAsFile())
     {
         log ("page asked for a missing file: " + url);
         return std::nullopt;
@@ -143,6 +146,31 @@ juce::WebBrowserComponent::Options SidusEditor::options()
             if (info)
                 juce::File (info->path).revealToUser();
             done (info.has_value());
+        })
+        .withNativeFunction ("favourites", [this] (Args, Done done)
+        {
+            juce::Array<juce::var> ids;
+
+            for (auto id : owner.favourites.load())
+                ids.add (id);
+            done (ids);
+        })
+        .withNativeFunction ("setFavourite", [this] (Args args, Done done)
+        {
+            const auto changed = owner.favourites.set (presetArgument (args), args.size() > 1 && (bool) args[1]);
+
+            if (! changed)
+            {
+                log ("favourites: cannot write " + owner.paths.favourites().getFullPathName());
+                done ({});
+                return;
+            }
+
+            juce::Array<juce::var> ids;
+
+            for (auto id : *changed)
+                ids.add (id);
+            done (ids);
         })
         .withNativeFunction ("log", [] (Args args, Done done)
         {

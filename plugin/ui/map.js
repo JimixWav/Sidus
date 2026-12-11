@@ -1,0 +1,345 @@
+// The sound map of the plug-in. Data: data/plugin/map.json (sidus.mapdata), favourites and
+// sound through the native functions of bridge.js. Built on the phase 3 page
+// (scripts/phase3_map.html): grey points with three types at most in colour, the same scale on
+// both axes, a click picks the nearest point.
+"use strict";
+
+const $ = q => document.querySelector(q);
+const KINDS = { bass: "Basses", lead: "Leads", pad: "Pads", pluck: "Plucks", keys: "Claviers", fx: "Effets", perc: "Percussions", seq: "Séquences", chord: "Accords", other: "Autres", "": "Sans type" };
+const ONE = { bass: "basse", lead: "lead", pad: "pad", pluck: "pluck", keys: "clavier", fx: "effet", perc: "percussion", seq: "séquence", chord: "accord", other: "autre", "": "sans type" };
+const PAD = 18, HIT = 14, SHOWN = 10, MAX_ZOOM = 40, MAX_FOUND = 60;
+
+const state = { colors: ["bass", "pad", "perc"], synth: 0, kind: null, pack: "", favOnly: false, sel: 0, view: { k: 1, cx: 0, cy: 0 } };
+let P = [], byId = new Map(), box = null, fav = new Set();
+let found = [], cursor = -1, history = [], playing = 0, hoverId = 0, drag = null;
+const canvas = $("#map"), g = canvas.getContext("2d"), mini = $("#mini"), tip = $("#tip");
+
+// ---------------------------------------------------------------- what is said of a sound
+const attack = p => p.a < .03 ? 0 : p.a < .15 ? 1 : 2, length = p => p.d < .6 ? 0 : p.d < 1.9 ? 1 : p.d < 2.6 ? 2 : 3;
+const ATTACKS = ["attaque immédiate", "attaque douce", "attaque lente"], LENGTHS = ["son bref", "son court", "son tenu", "longue traîne"];
+const seconds = s => s.toFixed(1).replace(".", ",") + " s";
+const kind = p => `${ONE[p.c]}${p.g ? " (deviné)" : ""}`;
+const describe = p => [kind(p), p.p || "sans pack", `Serum ${p.s}`].join(" · ");
+const traits = p => `Brillance ${p.b} Hz, ${ATTACKS[attack(p)]}, ${LENGTHS[length(p)]} (${seconds(p.d)})`;
+function compare(p, q) {  // q seen from p
+  const octaves = Math.log2(q.b / p.b), same = [], other = [];
+  Math.abs(octaves) < .5 ? same.push("brillance") : other.push(octaves > 0 ? "plus brillant" : "plus sombre");
+  attack(p) === attack(q) ? same.push("attaque") : other.push(attack(q) > attack(p) ? "attaque plus lente" : "attaque plus vive");
+  length(p) === length(q) ? same.push("durée") : other.push(q.d > p.d ? "plus long" : "plus court");
+  return [same.length && `en commun : ${same.join(", ")}`, other.join(", ")].filter(Boolean).join(" ; ");
+}
+const plain = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+// ---------------------------------------------------------------- filters
+const shown = p => (!state.synth || p.s === state.synth) && (state.kind === null || p.c === state.kind) && (!state.pack || p.p === state.pack) && (!state.favOnly || fav.has(p.i));
+// The closest sounds that pass the filters, among the 20 the analysis keeps.
+const nearOf = p => p.nn.filter(i => byId.has(i) && shown(byId.get(i))).slice(0, SHOWN);
+
+function search(text) {
+  const words = plain(text).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return P.filter(p => shown(p) && words.every(w => p.haystack.includes(w))).map(p => p.i);  // all on the map, the first in the list
+}
+
+// ---------------------------------------------------------------- geometry: the map keeps the same scale on both axes
+function frame() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const s = Math.min((w - 2 * PAD) / box.w, (h - 2 * PAD) / box.h) * state.view.k;
+  return { w, h, s, at: p => [w / 2 + (p.x - state.view.cx) * s, h / 2 - (p.y - state.view.cy) * s] };
+}
+function toMap(x, y) { const f = frame(); return { x: state.view.cx + (x - f.w / 2) / f.s, y: state.view.cy - (y - f.h / 2) / f.s }; }
+function zoom(factor, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {  // around a point that stays still
+  const k = Math.min(MAX_ZOOM, Math.max(1, state.view.k * factor));
+  if (k === 1) { state.view = { k, cx: box.x, cy: box.y }; }
+  else { const m = toMap(x, y); state.view.k = k; const f = frame(); state.view.cx = m.x - (x - f.w / 2) / f.s; state.view.cy = m.y + (y - f.h / 2) / f.s; }
+  tip.style.display = "none"; draw(); save();
+}
+function nearest(e) {
+  const b = canvas.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, { at } = frame();
+  let best = 0, d = HIT ** 2;
+  for (const p of P) { if (!shown(p)) continue; const [a, c] = at(p), q = (a - x) ** 2 + (c - y) ** 2; if (q < d) { d = q; best = p.i; } }
+  return best;
+}
+function ready(c) { const r = devicePixelRatio, w = c.clientWidth, h = c.clientHeight, ctx = c.getContext("2d"); if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); } ctx.setTransform(r, 0, 0, r, 0, 0); ctx.clearRect(0, 0, w, h); return ctx; }
+const ink = () => { const css = getComputedStyle(document.documentElement); return n => css.getPropertyValue(n).trim(); };
+
+// ---------------------------------------------------------------- drawing
+function draw() {
+  if (!box) return;
+  ready(canvas);
+  const v = ink(), { w, h, at } = frame(), fill = ["--s1", "--s2", "--s3"].map(v), [dot, surface, dark, soft, gold] = ["--dot", "--surface", "--ink", "--soft", "--fav"].map(v);
+  const r = Math.min(8, Math.min(3.6, Math.max(2, w / 240)) * Math.sqrt(state.view.k));
+  const paint = (p, size, ring, line) => {
+    const [x, y] = at(p); if (x < -20 || y < -20 || x > w + 20 || y > h + 20) return;
+    const k = state.colors.indexOf(p.c), hollow = p.w !== "";
+    g.beginPath(); g.arc(x, y, size, 0, 7); g.fillStyle = hollow ? surface : k < 0 ? dot : fill[k]; g.fill();
+    g.lineWidth = line; g.strokeStyle = hollow && ring === surface ? soft : ring; g.stroke();
+  };
+  g.globalAlpha = .18;
+  for (const p of P) if (!shown(p)) paint(p, r * .7, surface, .5);
+  g.globalAlpha = 1;
+  for (const coloured of [false, true]) for (const p of P) if (shown(p) && state.colors.includes(p.c) === coloured) paint(p, r, surface, 1);
+  for (const p of P) if (shown(p) && fav.has(p.i)) paint(p, r, gold, 2);
+  for (const i of found) paint(byId.get(i), r + 2, dark, 1.5);
+  const sel = byId.get(state.sel);
+  if (sel) {
+    const near = nearOf(sel).map(i => byId.get(i));
+    g.strokeStyle = dark; g.lineWidth = 1; g.globalAlpha = .45;
+    for (const q of near) { g.beginPath(); g.moveTo(...at(sel)); g.lineTo(...at(q)); g.stroke(); }
+    g.globalAlpha = 1;
+    near.forEach(q => paint(q, r + 2, dark, 1.5));
+    paint(sel, r + 5, dark, 2.5);
+  }
+  const heard = byId.get(playing);
+  if (heard) { const [x, y] = at(heard); g.beginPath(); g.arc(x, y, r + 9, 0, 7); g.strokeStyle = fill[0]; g.lineWidth = 2; g.stroke(); }
+  drawMini(v);
+  const count = P.filter(shown).length;
+  $("#empty").style.display = count ? "none" : "grid";
+  $("#empty").textContent = count ? "" : state.favOnly && !fav.size ? "Pas encore de favori : touche F ou bouton ☆ Favori sur un preset." : "Aucun preset ne passe ces filtres.";
+  $("#count").textContent = count === P.length ? `${P.length.toLocaleString("fr")} presets` : `${count.toLocaleString("fr")} sur ${P.length.toLocaleString("fr")} presets`;
+}
+function drawMini(v) {
+  mini.style.display = state.view.k > 1 ? "block" : "none";
+  if (state.view.k === 1) return;
+  const m = ready(mini), size = mini.clientWidth, s = (size - 8) / Math.max(box.w, box.h), place = p => [size / 2 + (p.x - box.x) * s, size / 2 - (p.y - box.y) * s];
+  m.fillStyle = v("--dot");
+  for (const p of P) if (shown(p)) { const [x, y] = place(p); m.fillRect(x - .7, y - .7, 1.4, 1.4); }
+  const f = frame(), a = place({ x: state.view.cx - f.w / 2 / f.s, y: state.view.cy + f.h / 2 / f.s }), b = place({ x: state.view.cx + f.w / 2 / f.s, y: state.view.cy - f.h / 2 / f.s });
+  m.strokeStyle = v("--s1"); m.lineWidth = 1.5; m.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
+}
+
+// ---------------------------------------------------------------- sound, selection, favourites
+async function listen(id) {
+  if (!byId.has(id)) return;
+  playing = id; mark(); draw();
+  if (!await sidus.play(id)) flash(`Pas de rendu pour ${byId.get(id).n}.`);
+}
+function select(id, { play = true, remember = true } = {}) {
+  if (!byId.has(id)) return;
+  if (remember && state.sel && state.sel !== id) { history.push(state.sel); if (history.length > 100) history.shift(); }
+  state.sel = id; cursor = -1;
+  if (!onScreen(byId.get(id))) centreOn(byId.get(id));
+  panel(); draw(); save();
+  if (play) listen(id);
+}
+function onScreen(p) { const { w, h, at } = frame(), [x, y] = at(p); return x > 20 && y > 20 && x < w - 20 && y < h - 20; }
+function centreOn(p) { if (state.view.k > 1) { state.view.cx = p.x; state.view.cy = p.y; } }
+function back() { const id = history.pop(); if (id) select(id, { remember: false }); }
+async function toggleFavourite(id) {
+  if (!byId.has(id)) return;
+  const ids = await sidus.setFavourite(id, !fav.has(id));
+  if (!Array.isArray(ids)) { flash("Impossible d'enregistrer les favoris (voir data/logs/plugin.log)."); return; }
+  const kept = cursor; fav = new Set(ids); favButton(); panel(); cursor = kept; mark(); draw();
+}
+function favButton() { $("#favOnly").textContent = `★ Favoris (${fav.size})`; $("#favOnly").setAttribute("aria-pressed", state.favOnly); }
+
+// ---------------------------------------------------------------- the side panel
+function line(text, cls = "meta") { const s = document.createElement("span"); s.className = cls; s.textContent = text; return s; }
+function button(text, onclick, title = "") { const b = document.createElement("button"); b.textContent = text; b.onclick = onclick; if (title) b.title = title; return b; }
+
+// Press and move: drag the preset file out (onto Serum). Press and release: `onClick`.
+// As on the step 4a page, which worked in FL: no pointer capture, so that WebKit leaves the
+// mouse to the native drag session.
+function draggable(el, id, onClick, onDouble) {
+  let press = null;
+  el.addEventListener("pointerdown", e => { if (e.button === 0) press = { x: e.clientX, y: e.clientY, sent: false }; });
+  el.addEventListener("pointermove", async e => {
+    if (!press || press.sent || !(e.buttons & 1) || Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4) return;
+    press.sent = true; el.classList.add("dragging");
+    const r = await sidus.startDrag(id);
+    if (!r || !r.ok) { flash(`Glisser impossible : ${r ? r.reason : "pas de réponse"}`); el.classList.remove("dragging"); }
+  });
+  const end = clicked => e => { if (clicked && press && !press.sent) onClick(e); press = null; el.classList.remove("dragging"); };
+  el.addEventListener("pointerup", end(true));
+  el.addEventListener("pointercancel", end(false));
+  el.addEventListener("pointerleave", end(false));
+  if (onDouble) el.addEventListener("dblclick", onDouble);
+}
+
+function item(id, note, onClick, onDouble) {
+  const p = byId.get(id), el = document.createElement("div");
+  el.className = "item"; el.dataset.id = id;
+  el.append(fav.has(id) ? line("★ ", "star") : "", p.n, line(describe(p)));
+  if (note) el.append(line(note));
+  if (p.w) el.append(line(`À vérifier : ${p.w}`, "meta warn"));
+  draggable(el, id, onClick, onDouble);
+  return el;
+}
+
+function panel() {
+  const p = byId.get(state.sel), card = $("#card");
+  if (!p) {
+    card.replaceChildren(line("Clique sur un point pour écouter un preset. Les sons proches sur la carte se ressemblent."));
+    $("#nearBox").hidden = true;
+  } else {
+    const grab = document.createElement("div"), title = document.createElement("h2");
+    grab.id = "grab"; grab.title = "Glisse ce preset sur la fenêtre de Serum";
+    title.textContent = p.n; title.className = playing === p.i ? "playing" : "";
+    grab.append(title, line(describe(p) + (p.au ? ` · ${p.au}` : "")), line(traits(p)));
+    if (p.w) grab.append(line(`À vérifier : ${p.w}`, "meta warn"));
+    grab.append(Object.assign(document.createElement("small"), { textContent: "⇱ Glisse ce cadre sur Serum pour charger le preset" }));
+    draggable(grab, p.i, () => listen(p.i));
+    const actions = document.createElement("div"); actions.className = "row";
+    actions.append(
+      button("▶ Écouter", () => listen(p.i)),
+      button(fav.has(p.i) ? "★ Favori" : "☆ Favori", () => toggleFavourite(p.i), "Touche F"),
+      button("Afficher dans le Finder", () => sidus.reveal(p.i)),
+    );
+    card.replaceChildren(grab, actions);
+    $("#nearBox").hidden = false;
+    const near = nearOf(p), filtered = P.some(q => !shown(q));
+    $("#nearTitle").textContent = `Proches de ${p.n}${filtered ? " (avec les filtres)" : ""}`;
+    $("#near").replaceChildren(...near.map((i, n) =>
+      item(i, compare(p, byId.get(i)), () => { cursor = n; mark(); listen(i); }, () => select(i))));
+    if (!near.length) $("#near").append(line("Aucun de ses 20 plus proches voisins ne passe les filtres."));
+  }
+  const searching = $("#query").value.trim() !== "";
+  $("#foundBox").hidden = !searching;
+  if (searching) {
+    $("#foundTitle").textContent = !found.length ? "Aucun preset trouvé" : found.length > MAX_FOUND ? `${found.length} résultats, les ${MAX_FOUND} premiers ici` : `${found.length} résultat${found.length > 1 ? "s" : ""}`;
+    $("#found").replaceChildren(...found.slice(0, MAX_FOUND).map((i, n) => item(i, "", () => { cursor = n; select(i); })));
+  }
+  mark();
+}
+// The list that the arrow keys go through: the search results while searching, else the neighbours.
+const list = () => $("#query").value.trim() ? found.slice(0, MAX_FOUND) : byId.has(state.sel) ? nearOf(byId.get(state.sel)) : [];
+const listBox = () => $("#query").value.trim() ? $("#found") : $("#near");
+function mark() {
+  document.querySelectorAll(".item").forEach(el => el.classList.toggle("playing", Number(el.dataset.id) === playing));
+  [...listBox().children].forEach((el, n) => { el.classList.toggle("cursor", n === cursor); if (n === cursor) el.scrollIntoView({ block: "nearest" }); });
+  const title = $("#card h2"); if (title) title.className = playing === state.sel ? "playing" : "";
+}
+function move(step) { const l = list(); if (!l.length) return; cursor = Math.max(0, Math.min(l.length - 1, cursor + step)); mark(); listen(l[cursor]); }
+
+// ---------------------------------------------------------------- header: filters, types, volume
+function chips() {
+  const counts = {}; for (const p of P) counts[p.c] = (counts[p.c] || 0) + 1;
+  $("#chips").replaceChildren(...Object.keys(KINDS).filter(c => counts[c]).map(c => {
+    const b = document.createElement("button"), dotEl = document.createElement("i"), k = state.colors.indexOf(c);
+    b.className = "chip"; if (k >= 0) dotEl.style.background = `var(--s${k + 1})`;
+    b.append(dotEl, `${KINDS[c]} ${counts[c]}`); b.setAttribute("aria-pressed", k >= 0); b.title = "Colorer ce type (3 au plus)";
+    b.onclick = () => { const i = state.colors.indexOf(c); if (i >= 0) state.colors[i] = null; else { const free = state.colors.indexOf(null); state.colors[free < 0 ? 2 : free] = c; } chips(); draw(); save(); };
+    return b;
+  }));
+}
+function filters() {
+  $("#synth").replaceChildren(...[[0, "Tous"], [2, "Serum 2"], [1, "Serum 1"]].map(([s, label]) => {
+    const b = button(label, () => { state.synth = s; filters(); refilter(); }); b.setAttribute("aria-pressed", state.synth === s); return b;
+  }));
+  const kinds = {}; for (const p of P) kinds[p.c] = (kinds[p.c] || 0) + 1;
+  $("#kind").replaceChildren(...[["*", "Tous les types"], ...Object.keys(KINDS).filter(c => kinds[c]).map(c => [c, `${KINDS[c]} (${kinds[c]})`])]
+    .map(([value, label]) => Object.assign(document.createElement("option"), { value, textContent: label, selected: value === (state.kind ?? "*") })));
+  const packs = {}; for (const p of P) packs[p.p] = (packs[p.p] || 0) + 1;
+  const options = [["", `Tous les packs (${Object.keys(packs).length})`], ...Object.entries(packs).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, n]) => [name, `${name || "sans pack"} (${n})`])];
+  $("#pack").replaceChildren(...options.map(([value, label]) => Object.assign(document.createElement("option"), { value, textContent: label, selected: value === state.pack })));
+  favButton();
+}
+function refilter() { found = search($("#query").value); cursor = -1; panel(); draw(); save(); }
+$("#pack").onchange = e => { state.pack = e.target.value; refilter(); };
+$("#kind").onchange = e => { state.kind = e.target.value === "*" ? null : e.target.value; refilter(); };
+$("#favOnly").onclick = () => { state.favOnly = !state.favOnly; favButton(); refilter(); };
+$("#query").oninput = () => { found = search($("#query").value); cursor = -1; panel(); draw(); };
+function showVolume(db) { $("#volumeText").textContent = `${Number(db) > 0 ? "+" : ""}${Number(db).toFixed(1).replace(".", ",")} dB`; }
+$("#stop").onclick = () => sidus.stop();
+$("#volume").oninput = e => { showVolume(e.target.value); sidus.setVolume(Number(e.target.value)); };
+
+// ---------------------------------------------------------------- the map's mouse
+canvas.addEventListener("wheel", e => { e.preventDefault(); const b = canvas.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .002)), e.clientX - b.left, e.clientY - b.top); }, { passive: false });
+canvas.onpointerdown = e => { if (e.button !== 0) return; drag = { x: e.clientX, y: e.clientY, cx: state.view.cx, cy: state.view.cy, moved: false }; canvas.setPointerCapture(e.pointerId); };
+canvas.onpointermove = e => {
+  if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (state.view.k > 1 && (drag.moved ||= Math.hypot(dx, dy) > 4)) { const { s } = frame(); state.view.cx = drag.cx - dx / s; state.view.cy = drag.cy + dy / s; tip.style.display = "none"; draw(); }
+    return;
+  }
+  const id = nearest(e); tip.style.display = id ? "block" : "none";
+  if (!id) { hoverId = 0; return; }
+  const p = byId.get(id), [x, y] = frame().at(p);
+  tip.textContent = `${fav.has(id) ? "★ " : ""}${p.n} (${kind(p)})`;
+  tip.style.left = Math.max(4, Math.min(x + 12, canvas.clientWidth - tip.offsetWidth - 4)) + "px"; tip.style.top = Math.max(4, y - 30) + "px";
+  if (e.shiftKey && id !== hoverId) listen(id);  // Shift + hover: hear without selecting
+  hoverId = id;
+};
+canvas.onpointerup = e => { const still = drag && !drag.moved; if (drag && drag.moved) save(); drag = null; if (still) { const id = nearest(e); if (id) select(id); } };
+canvas.onpointercancel = () => { drag = null; };
+canvas.onpointerleave = () => { tip.style.display = "none"; hoverId = 0; };
+$("#in").onclick = () => zoom(1.6); $("#out").onclick = () => zoom(1 / 1.6); $("#reset").onclick = () => zoom(1e-9);
+function miniGo(e) { if (!(e.buttons & 1)) return; const b = mini.getBoundingClientRect(), size = mini.clientWidth, s = (size - 8) / Math.max(box.w, box.h); state.view.cx = box.x + (e.clientX - b.left - size / 2) / s; state.view.cy = box.y - (e.clientY - b.top - size / 2) / s; draw(); }
+mini.onpointerdown = e => { mini.setPointerCapture(e.pointerId); miniGo(e); };
+mini.onpointermove = miniGo;
+mini.onpointerup = () => save();
+
+// ---------------------------------------------------------------- keyboard
+document.addEventListener("keydown", e => {
+  const typing = e.target === $("#query");
+  if (e.key === "Escape") { if ($("#query").value) { $("#query").value = ""; found = []; cursor = -1; panel(); draw(); } else e.target.blur?.(); return; }
+  if (typing && !["ArrowDown", "ArrowUp", "Enter"].includes(e.key)) return;
+  if (!typing && e.target.matches("input, select")) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const l = list();
+  const actions = {
+    ArrowDown: () => move(1), ArrowUp: () => move(-1),
+    Enter: () => { if (cursor >= 0) select(l[cursor]); else if (l.length) select(l[0]); },
+    ArrowRight: () => { if (cursor >= 0) select(l[cursor]); },
+    ArrowLeft: back,
+    f: () => toggleFavourite(cursor >= 0 ? l[cursor] : state.sel), F: () => toggleFavourite(cursor >= 0 ? l[cursor] : state.sel),  // the one being heard
+    "/": () => $("#query").focus(),
+    " ": () => { if (playing) sidus.stop(); else listen(cursor >= 0 ? l[cursor] : state.sel); },
+  };
+  if (actions[e.key]) { e.preventDefault(); actions[e.key](); }
+});
+
+// ---------------------------------------------------------------- saved with the FL project
+let saving = 0;
+function save() { clearTimeout(saving); saving = setTimeout(() => sidus.saveUiState(JSON.stringify({ v: 1, ...state, history: history.slice(-20) })), 400); }
+function restore(text) {
+  let s; try { s = JSON.parse(text); } catch { return; }
+  if (!s || s.v !== 1) return;
+  if (Array.isArray(s.colors) && s.colors.length === 3) state.colors = s.colors.map(c => c in KINDS ? c : null);
+  if ([0, 1, 2].includes(s.synth)) state.synth = s.synth;
+  if (typeof s.pack === "string" && P.some(p => p.p === s.pack)) state.pack = s.pack;
+  if (typeof s.kind === "string" && P.some(p => p.c === s.kind)) state.kind = s.kind;
+  state.favOnly = s.favOnly === true;
+  if (byId.has(s.sel)) state.sel = s.sel;
+  if (s.view && s.view.k >= 1 && s.view.k <= MAX_ZOOM && Number.isFinite(s.view.cx) && Number.isFinite(s.view.cy)) state.view = { k: s.view.k, cx: s.view.cx, cy: s.view.cy };
+  if (Array.isArray(s.history)) history = s.history.filter(i => byId.has(i));
+}
+
+function flash(text) { const f = $("#flash"); f.textContent = text; f.style.display = "block"; clearTimeout(flash.timer); flash.timer = setTimeout(() => f.style.display = "none", 3500); }
+
+// ---------------------------------------------------------------- start
+async function poll() {
+  const s = await sidus.status();
+  if (s.playing !== playing) { playing = s.playing; mark(); draw(); }
+  if (document.activeElement !== $("#volume") && Math.abs($("#volume").value - s.volume) > .01) { $("#volume").value = s.volume; showVolume(s.volume); }
+}
+
+async function start() {
+  let map;
+  try {
+    const response = await fetch(sidus.mapUrl, { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    map = await response.json();
+  } catch (error) {
+    sidus.log(`map not loaded: ${error}`);
+    $("#empty").style.display = "grid";
+    $("#empty").textContent = "La carte n'est pas encore exportée : lance « .venv/bin/python -m sidus.mapdata » dans le dossier du projet, puis rouvre cette fenêtre.";
+    return;
+  }
+  P = map.points;
+  for (const p of P) { byId.set(p.i, p); p.haystack = plain([p.n, p.p, p.au, KINDS[p.c], ONE[p.c], ...p.t].join(" ")); }
+  const xs = P.map(p => p.x), ys = P.map(p => p.y), [a, b, c, d] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  box = { x: (a + b) / 2, y: (c + d) / 2, w: b - a || 1, h: d - c || 1 };
+  state.view = { k: 1, cx: box.x, cy: box.y };
+  const [saved, favourites, status] = await Promise.all([sidus.loadUiState(), sidus.favourites(), sidus.status()]);
+  fav = new Set(favourites || []);
+  restore(saved);
+  $("#volume").value = status.volume; showVolume(status.volume);
+  chips(); filters(); panel();
+  new ResizeObserver(() => draw()).observe($("#plot"));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => draw());
+  draw();
+  setInterval(poll, 300);
+}
+
+start();

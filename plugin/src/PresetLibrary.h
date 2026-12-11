@@ -16,6 +16,9 @@ struct Paths
     juce::File database() const { return data().getChildFile ("sidus.db"); }
     juce::File ui() const { return home.getChildFile ("plugin").getChildFile ("ui"); }
     juce::File logs() const { return data().getChildFile ("logs"); }
+    juce::File pluginData() const { return data().getChildFile ("plugin"); }  // written by sidus.mapdata and the plug-in
+    juce::File map() const { return pluginData().getChildFile ("map.json"); }
+    juce::File favourites() const { return pluginData().getChildFile ("favourites.json"); }
     juce::File render (const juce::String& plugin, int presetId) const
     {
         return data().getChildFile ("renders").getChildFile (plugin).getChildFile (juce::String (presetId) + ".flac");

@@ -368,3 +368,26 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
   est cassé (`codesign --verify --strict` : « a sealed resource is missing or invalid », « file added: …moduleinfo.json »).
   Le premier bundle installé n'était valide que parce qu'il venait d'une recompilation, où le fichier existait déjà.
   `scripts/plugin.py build` signe donc à nouveau (ad hoc) une fois le bundle complet, et `install` vérifie la signature.
+
+## 2026-12-12, phase 4b : la carte dans le plugin
+
+- `.venv/bin/python -m sidus.mapdata` écrit `data/plugin/map.json` (2 109 presets, 0,6 Mo, 0,1 s) : nom, pack,
+  auteur, type (deviné ou non), synthé (extension du fichier), motif « à vérifier » en français, tags,
+  brillance, attaque, durée, position et les 20 voisins gardés par l'analyse. Fichier remplacé d'un coup
+  (`.partial` puis renommage). La page le demande à `/data/map.json`, le plugin le lit sur le disque à chaque
+  ouverture de fenêtre : pas de recompilation quand la carte change.
+- Le plugin ne lit jamais les tables de l'analyse : seule la base des presets (pour le chemin du fichier) et ce
+  JSON. Les textes des motifs (`french`) passent de `scripts/phase2.py` à `src/sidus/reasons.py`.
+- Favoris : `data/plugin/favourites.json`, écrit par le plugin. Chaque changement relit le fichier puis le
+  remplace en une fois (fichier temporaire, renommage) : deux fenêtres Sidus ouvertes ne s'écrasent pas.
+  Un fichier abîmé compte comme vide. Tests C++ dans `plugin/tests/main.cpp`.
+- État de la page (couleurs, filtres, sélection, vue, historique) enregistré avec le projet FL par
+  `saveUiState` : chaque canal Sidus garde le sien.
+- Voisins filtrés : la page montre les 10 premiers des 20 voisins qui passent les filtres (synthé, type, pack,
+  favoris). Avec un filtre étroit, il peut en rester moins de 10 : la page le dit.
+- Glisser depuis la page : même code que la page de l'étape 4a, qui a marché dans FL (pas de
+  `setPointerCapture`, seuil de 4 px). Un essai avec capture du pointeur n'a pas été tenté dans FL.
+- Essai dans le navigateur (`data/reports/plugin-ui/index.html`, servi par `reports` ; la carte passe par le
+  lien `data/reports/plugin-data` → `data/plugin`, le son par `sounds`) : clic, voisins, flèches, Entrée, ←,
+  Espace, F, recherche (« reese » : 73 résultats, tous marqués sur la carte), filtres, mode clair et sombre,
+  fenêtre de 640 × 440. Aucune erreur dans la console.

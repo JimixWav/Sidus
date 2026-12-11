@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Favourites.h"
 #include "PresetLibrary.h"
 #include "PreviewPlayer.h"
 
@@ -33,6 +34,7 @@ public:
 
     const Paths paths;
     PresetLibrary library;
+    Favourites favourites;
 
     /** Whatever the page wants to find again when the project is reopened (JSON text). */
     juce::String getUiState() const { const juce::ScopedLock lock (uiLock); return uiState; }

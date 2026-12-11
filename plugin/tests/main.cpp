@@ -1,6 +1,7 @@
 // Unit tests of the plug-in parts that need no host. Run by `scripts/plugin.py test`,
 // and by tests/test_plugin.py. Exit code 0 when every test passes.
 
+#include "Favourites.h"
 #include "PresetLibrary.h"
 #include "PreviewPlayer.h"
 
@@ -280,14 +281,52 @@ public:
     }
 };
 
+class FavouritesTests final : public juce::UnitTest
+{
+public:
+    FavouritesTests() : UnitTest ("Favourites") {}
+
+    void runTest() override
+    {
+        auto dir = juce::File::createTempFile ("");
+        const auto file = dir.getChildFile ("plugin").getChildFile ("favourites.json");
+
+        beginTest ("no file: no favourites");
+        expect (Favourites (file).load().empty());
+
+        beginTest ("added and removed, kept sorted, seen by another instance");
+        {
+            Favourites one (file), two (file);
+            expect (one.set (30, true).has_value());
+            expect (two.set (4, true).has_value());   // reads what `one` wrote first
+            expect (one.set (17, true).has_value());
+            expect (two.load() == std::vector<int> { 4, 17, 30 });
+            expect (one.set (17, false) == std::optional<std::vector<int>> (std::vector<int> { 4, 30 }));
+            expect (one.set (17, false) == std::optional<std::vector<int>> (std::vector<int> { 4, 30 }), "removing twice is harmless");
+            expect (Favourites (file).load() == std::vector<int> { 4, 30 });
+            expect (dir.getChildFile ("plugin").getNumberOfChildFiles (juce::File::findFiles) == 1, "no temporary file left");
+        }
+
+        beginTest ("a damaged file counts as empty and is replaced on the next change");
+        {
+            file.replaceWithText ("{ not json");
+            expect (Favourites (file).load().empty());
+            expect (Favourites (file).set (8, true) == std::optional<std::vector<int>> (std::vector<int> { 8 }));
+        }
+
+        dir.deleteRecursively();
+    }
+};
+
 static PreviewPlayerTests previewPlayerTests;
 static PresetLibraryTests presetLibraryTests;
+static FavouritesTests favouritesTests;
 
 int main()
 {
     juce::UnitTestRunner runner;
     runner.setAssertOnFailure (false);
-    runner.runTests ({ &previewPlayerTests, &presetLibraryTests });  // not JUCE's own tests
+    runner.runTests ({ &previewPlayerTests, &presetLibraryTests, &favouritesTests });  // not JUCE's own tests
 
     int failures = 0;
 

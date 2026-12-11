@@ -16,6 +16,7 @@ add_subdirectory(../third_party/JUCE JUCE EXCLUDE_FROM_ALL)
 get_filename_component(SIDUS_HOME "${CMAKE_CURRENT_SOURCE_DIR}/.." REALPATH)
 
 set(SIDUS_CORE_SOURCES
+    src/Favourites.cpp
     src/PreviewPlayer.cpp
     src/PresetLibrary.cpp)
 
