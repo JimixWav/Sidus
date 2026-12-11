@@ -9,8 +9,8 @@ const KINDS = { bass: "Basses", lead: "Leads", pad: "Pads", pluck: "Plucks", key
 const ONE = { bass: "basse", lead: "lead", pad: "pad", pluck: "pluck", keys: "clavier", fx: "effet", perc: "percussion", seq: "séquence", chord: "accord", other: "autre", "": "sans type" };
 const PAD = 18, HIT = 14, SHOWN = 10, MAX_ZOOM = 40, MAX_FOUND = 60;
 
-const state = { colors: ["bass", "pad", "perc"], synth: 0, kind: null, pack: "", favOnly: false, sel: 0, view: { k: 1, cx: 0, cy: 0 } };
-let P = [], byId = new Map(), box = null, fav = new Set();
+const state = { colors: ["bass", "pad", "perc"], synth: 0, kind: null, pack: "", favOnly: false, newOnly: false, sel: 0, view: { k: 1, cx: 0, cy: 0 } };
+let P = [], byId = new Map(), box = null, fav = new Set(), added = new Set();
 let found = [], cursor = -1, history = [], playing = 0, hoverId = 0, drag = null;
 const canvas = $("#map"), g = canvas.getContext("2d"), mini = $("#mini"), tip = $("#tip");
 
@@ -31,7 +31,8 @@ function compare(p, q) {  // q seen from p
 const plain = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 // ---------------------------------------------------------------- filters
-const shown = p => (!state.synth || p.s === state.synth) && (state.kind === null || p.c === state.kind) && (!state.pack || p.p === state.pack) && (!state.favOnly || fav.has(p.i));
+const shown = p => (!state.synth || p.s === state.synth) && (state.kind === null || p.c === state.kind) && (!state.pack || p.p === state.pack)
+  && (!state.favOnly || fav.has(p.i)) && (!state.newOnly || added.has(p.i));
 // The closest sounds that pass the filters, among the 20 the analysis keeps.
 const nearOf = p => p.nn.filter(i => byId.has(i) && shown(byId.get(i))).slice(0, SHOWN);
 
@@ -95,7 +96,7 @@ function draw() {
   drawMini(v);
   const count = P.filter(shown).length;
   $("#empty").style.display = count ? "none" : "grid";
-  $("#empty").textContent = count ? "" : state.favOnly && !fav.size ? "Pas encore de favori : touche F ou bouton ☆ Favori sur un preset." : "Aucun preset ne passe ces filtres.";
+  $("#empty").textContent = count ? "" : !P.length ? "La carte est vide : clique sur « Rafraîchir »." : state.favOnly && !fav.size ? "Pas encore de favori : touche F ou bouton ☆ Favori sur un preset." : "Aucun preset ne passe ces filtres.";
   $("#count").textContent = count === P.length ? `${P.length.toLocaleString("fr")} presets` : `${count.toLocaleString("fr")} sur ${P.length.toLocaleString("fr")} presets`;
 }
 function drawMini(v) {
@@ -303,6 +304,7 @@ function restore(text) {
   if (byId.has(s.sel)) state.sel = s.sel;
   if (s.view && s.view.k >= 1 && s.view.k <= MAX_ZOOM && Number.isFinite(s.view.cx) && Number.isFinite(s.view.cy)) state.view = { k: s.view.k, cx: s.view.cx, cy: s.view.cy };
   if (Array.isArray(s.history)) history = s.history.filter(i => byId.has(i));
+  state.newOnly = false;  // the new presets of the last refresh: only while this window is open
 }
 
 function flash(text) { const f = $("#flash"); f.textContent = text; f.style.display = "block"; clearTimeout(flash.timer); flash.timer = setTimeout(() => f.style.display = "none", 3500); }
@@ -314,7 +316,8 @@ async function poll() {
   if (document.activeElement !== $("#volume") && Math.abs($("#volume").value - s.volume) > .01) { $("#volume").value = s.volume; showVolume(s.volume); }
 }
 
-async function start() {
+// ---------------------------------------------------------------- the map file, read again after each refresh
+async function loadMap() {
   let map;
   try {
     const response = await fetch(sidus.mapUrl, { cache: "no-store" });
@@ -322,14 +325,119 @@ async function start() {
     map = await response.json();
   } catch (error) {
     sidus.log(`map not loaded: ${error}`);
-    $("#empty").style.display = "grid";
-    $("#empty").textContent = "La carte n'est pas encore exportée : lance « .venv/bin/python -m sidus.mapdata » dans le dossier du projet, puis rouvre cette fenêtre.";
-    return;
+    return false;
   }
-  P = map.points;
+  P = map.points; byId = new Map();
   for (const p of P) { byId.set(p.i, p); p.haystack = plain([p.n, p.p, p.au, KINDS[p.c], ONE[p.c], ...p.t].join(" ")); }
   const xs = P.map(p => p.x), ys = P.map(p => p.y), [a, b, c, d] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  box = { x: (a + b) / 2, y: (c + d) / 2, w: b - a || 1, h: d - c || 1 };
+  box = P.length ? { x: (a + b) / 2, y: (c + d) / 2, w: b - a || 1, h: d - c || 1 } : { x: .5, y: .5, w: 1, h: 1 };
+  return true;
+}
+
+async function reloadMap(reorganised) {
+  if (!await loadMap()) return;
+  if (!byId.has(state.sel)) state.sel = 0;
+  history = history.filter(i => byId.has(i));
+  if (reorganised || state.view.k === 1) state.view = { k: 1, cx: box.x, cy: box.y };  // every point moved
+  found = search($("#query").value); cursor = -1;
+  chips(); filters(); panel(); draw(); save();
+}
+
+// ---------------------------------------------------------------- refresh: sidus.refresh, run by the plug-in
+const STEPS = { index: "Recherche des presets nouveaux ou modifiés…", render: "Rendu", analyze: "Analyse des sons…", map: "Mise à jour de la carte…" };
+let seenFinished, renderClock = null, later = false;  // later: the user put off a long refresh
+const plural = (n, one, many) => `${n.toLocaleString("fr")} ${n > 1 ? many : one}`;
+const minutes = s => s < 90 ? `${Math.max(1, Math.round(s / 10) * 10)} s` : `${Math.round(s / 60)} min`;
+const when = iso => iso ? new Date(iso).toLocaleString("fr", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+
+function showRefresh(s) {
+  const state_ = s.state === "running" && !s.running ? "interrupted" : s.state || "";
+  const text = $("#refreshText"), bar = $("#refreshBar");
+  const show = (el, on) => { el.hidden = !on; };
+  text.className = ""; text.title = "";
+  const asking = state_ === "confirm" && !later;
+  show(bar, s.running); show($("#refreshStop"), s.running); show($("#refreshGo"), !s.running && !asking);
+  show($("#refreshYes"), asking); show($("#refreshLater"), asking);
+  $("#reorganise").disabled = s.running;
+  if (s.running) {
+    const step = STEPS[s.step] || "Préparation…";
+    if (s.step === "render" && s.total) {
+      bar.max = s.total; bar.value = s.done || 0;
+      if (!renderClock || renderClock.total !== s.total) renderClock = { start: Date.now(), done: s.done || 0, total: s.total };
+      const rate = (Date.now() - renderClock.start) / 1000 / Math.max(1, (s.done || 0) - renderClock.done);
+      const left = (s.done || 0) > renderClock.done ? `, encore ${minutes(rate * (s.total - s.done))}` : "";
+      text.textContent = `${s.reorganise ? "Réorganisation : " : ""}${step} ${s.done || 0} sur ${plural(s.total, "preset", "presets")}${left}`;
+    } else {
+      bar.removeAttribute("value");  // moving without a measure
+      text.textContent = (s.reorganise ? "Réorganisation : " : "") + step;
+    }
+    return;
+  }
+  renderClock = null;
+  if (state_ === "confirm") {
+    text.textContent = later ? "" : `${plural(s.to_render, "preset", "presets")} à rendre, environ ${minutes(s.estimate_s)}. Lancer maintenant ?`;
+  } else if (state_ === "done") {
+    const news = (s.added || []).length, gone = s.found ? s.found.missing : 0, failed = s.rendered ? s.rendered.failed : 0;
+    const parts = s.reorganise ? ["Carte réorganisée"] : [news ? `${plural(news, "nouveau preset", "nouveaux presets")} sur la carte` : "Carte à jour"];
+    if (gone) parts.push(`${plural(gone, "retiré", "retirés")} (fichier disparu)`);
+    if (failed) parts.push(`${plural(failed, "en échec", "en échec")} au rendu`);
+    text.textContent = parts.join(", ");
+    text.title = `Dernier rafraîchissement : ${when(s.finished)}`;
+  } else if (state_ === "failed") {
+    text.textContent = "Le rafraîchissement a échoué."; text.className = "bad";
+    text.title = `${s.message || ""}\nDétails : data/logs/refresh.log`;
+  } else if (state_ === "stopped" || state_ === "interrupted") {
+    text.textContent = state_ === "stopped" ? "Rafraîchissement arrêté : relance-le pour reprendre." : "Rafraîchissement interrompu : relance-le pour reprendre.";
+  } else {
+    text.textContent = "";
+  }
+  const news = state_ === "done" ? (s.added || []) : [];
+  added = new Set(news);
+  if (!news.length && state.newOnly) { state.newOnly = false; refilter(); }
+  show($("#newOnly"), news.length > 0);
+  $("#newOnly").textContent = `Nouveaux (${news.length})`; $("#newOnly").setAttribute("aria-pressed", state.newOnly);
+}
+
+async function pollRefresh() {
+  const s = await sidus.refreshStatus();
+  if (!s) return;
+  const finished = s.state === "done" && !s.running ? s.finished : null;
+  if (seenFinished === undefined) seenFinished = finished || "";  // what the window opened with
+  if (finished && finished !== seenFinished) {
+    showRefresh(s); await reloadMap(s.reorganise);
+    if ((s.added || []).length && !s.reorganise) flash(`${plural(s.added.length, "nouveau preset", "nouveaux presets")} : bouton « Nouveaux » pour ne voir qu'eux.`);
+  }
+  if (finished) seenFinished = finished;
+  showRefresh(s);
+}
+
+async function startRefresh(reorganise, confirmed) {
+  const r = await sidus.refresh(reorganise, confirmed);
+  if (!r || !r.ok) flash(r && /already/.test(r.reason) ? "Un rafraîchissement est déjà en cours." : `Impossible de lancer le rafraîchissement : ${r ? r.reason : "pas de réponse"}`);
+  later = false;
+  pollRefresh();
+}
+$("#refreshGo").onclick = () => startRefresh(false, false);
+$("#refreshYes").onclick = () => startRefresh(false, true);
+$("#refreshLater").onclick = () => { later = true; pollRefresh(); };
+$("#refreshStop").onclick = async () => { await sidus.stopRefresh(); pollRefresh(); };
+$("#newOnly").onclick = () => { state.newOnly = !state.newOnly; $("#newOnly").setAttribute("aria-pressed", state.newOnly); refilter(); };
+$("#reorganise").onclick = () => {
+  $("#reorganise").hidden = true; $("#reorganiseAsk").hidden = false;
+  $("#reorganiseText").textContent = "Toute la carte est recalculée en partant des positions actuelles : la plupart des points bougent à peine, les mal placés trouvent leur vraie place. Environ 10 s, plus le rendu des presets nouveaux.";
+};
+function reorganiseAsked(go) {
+  $("#reorganise").hidden = false; $("#reorganiseAsk").hidden = true;
+  $("#reorganiseText").textContent = "Les nouveaux presets se placent près des sons qui leur ressemblent, sans bouger les autres. Après de nombreux ajouts, la carte peut être réorganisée.";
+  if (go) startRefresh(true, true);
+}
+$("#reorganiseYes").onclick = () => reorganiseAsked(true);
+$("#reorganiseNo").onclick = () => reorganiseAsked(false);
+
+async function start() {
+  pollRefresh();
+  setInterval(pollRefresh, 1000);
+  await loadMap();
   state.view = { k: 1, cx: box.x, cy: box.y };
   const [saved, favourites, status] = await Promise.all([sidus.loadUiState(), sidus.favourites(), sidus.status()]);
   fav = new Set(favourites || []);

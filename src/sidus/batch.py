@@ -212,6 +212,7 @@ def run(
     only: set[int] | None = None,
     retry_failed: bool = False,
     log=lambda message: None,
+    progress=lambda done, total: None,
 ) -> Summary:
     """Render what is missing or out of date."""
     started = time.perf_counter()
@@ -247,6 +248,7 @@ def run(
                     again.append(futures[future])
                 else:
                     record(rendered)
+                progress(count, len(todo))
                 if count % 50 == 0 or count == len(todo):
                     elapsed = time.perf_counter() - started
                     log(f"{count}/{len(todo)}  {elapsed:.0f} s, about {elapsed / count * (len(todo) - count):.0f} s left, {len(again)} to try again")

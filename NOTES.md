@@ -391,3 +391,55 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
   lien `data/reports/plugin-data` → `data/plugin`, le son par `sounds`) : clic, voisins, flèches, Entrée, ←,
   Espace, F, recherche (« reese » : 73 résultats, tous marqués sur la carte), filtres, mode clair et sombre,
   fenêtre de 640 × 440. Aucune erreur dans la console.
+
+### Essai dans FL Studio de l'étape 4b (2026-12-12)
+- Verdict de l'utilisateur : « Tout marche ». Le journal montre cinq glisser-déposer réussis depuis la nouvelle page
+  (`BS - Dasub II`, `SAW Nirvana [AF]`, `BS_BrCnk1` deux fois, `SEQ - Night Raider`) et plusieurs ouvertures de
+  fenêtre. Aucun `data/plugin/favourites.json` : les favoris n'ont pas été essayés dans FL.
+
+## 2026-12-12, phase 4c : rafraîchir la carte depuis le plugin
+
+### `sidus.refresh`
+- Enchaîne index, rendu (4 à la fois, `[refresh]` de config.toml), analyse et export de la carte. Une seule
+  exécution à la fois : verrou `flock` exclusif sur `data/plugin/refresh.lock`, tenu toute la vie du processus.
+  Progression dans `data/plugin/refresh.json` (état, étape, fait/total, nouveaux presets), remplacé d'un coup.
+- Lancé par le plugin avec `--background` : `os.setsid()` (FL peut quitter, le rafraîchissement continue) et
+  `os.nice(10)` (le son de FL passe d'abord ; les rendus héritent de la priorité).
+- Au-delà de 600 s estimées (moyenne des rendus passés / 4 + 20 s de modèle + 0,05 s par son), il s'arrête avant
+  le rendu, état `confirm`, et attend `--yes`. Estimation pessimiste : les durées enregistrées viennent de rendus
+  à 8 en parallèle. Sur l'échantillon : 24 s estimées pour 8 presets, 10 s réelles.
+- Arrêt (bouton Arrêter = SIGTERM) : `render.stop_all()` tue les rendus en cours, qui tournent chacun dans leur
+  propre groupe de processus (`start_new_session`), hors de portée d'un signal envoyé au nôtre. Essai réel sur
+  l'échantillon : 4 rendus Serum en cours, arrêt en 1 s, aucun processus restant, 8 rendus gardés pour la reprise.
+- Sans rien de nouveau, sur la vraie bibliothèque : 1,4 s, ni rendu ni modèle chargé, aucun point déplacé (positions
+  comparées avant et après).
+
+### Carte figée
+- `sidus.analyze` garde désormais les points placés (`--layout keep`, par défaut). Un son nouveau ou modifié va à la
+  moyenne pondérée de ses 10 plus proches sons déjà placés, centrée sur leur médoïde (mesure de la phase 4 :
+  qualité égale au recalcul complet). `--layout full` repart de zéro ; un changement de modèle aussi, de fait.
+- Problème vu sur l'échantillon (15 presets puis 8 de plus) : 4 percussions nouvelles tombaient exactement sur le
+  même point, impossible de cliquer chacune. Correction : chaque nouveau point prend la place libre la plus proche
+  de sa cible, sur une spirale (angle d'or), à au moins l'écart médian entre voisins de la carte (0,0066 sur la
+  vraie carte, borné entre 0,002 et 0,01). Après correction, écart minimal de 0,01 sur la carte d'essai.
+- Réorganiser (`--layout reorganise`) : UMAP repart des positions actuelles. Premier essai sur une copie de la base,
+  avec les 500 passes par défaut : la moitié des points bougeait de plus de 0,11, 10 % de plus de 0,33. Cause :
+  UMAP ramène chaque axe du départ entre 0 et 10 séparément, la carte s'étire puis dérive. Corrigé avec 200 passes
+  et un recalage (rotation, échelle, translation, jamais de miroir) sur les positions de départ : médiane 0,021,
+  90 % sous 0,041, quelques points mal placés vont plus loin (max 0,66). Qualité inchangée : 54,7 % de voisins du
+  même type sur la carte contre 55,5 % aujourd'hui, recouvrement avec les voisins sonores 0,661 contre 0,665.
+  Durée : 8,4 s dont l'import d'UMAP.
+
+### Côté plugin
+- `Refresh` (plugin/src/Refresh.cpp) lance `/bin/sh -c '… &'` par `posix_spawn` avec
+  `POSIX_SPAWN_CLOEXEC_DEFAULT` : le rafraîchissement n'hérite d'aucun fichier ouvert de FL (périphériques audio,
+  sockets), seulement de `/dev/null` et du journal `data/logs/refresh.log`. Le shell quitte aussitôt : pas de
+  processus zombie dans FL.
+- « Ça tourne ? » se lit sur le verrou (`flock` partagé non bloquant), jamais sur `refresh.json`, qu'un plantage peut
+  laisser à « running ». Le Python attend jusqu'à 1 s si le plugin tient le verrou à cet instant précis. Le signal
+  d'arrêt n'est envoyé que si le verrou est tenu : le pid écrit dans le fichier peut sinon être celui d'un autre
+  processus.
+- Piège JUCE : `File::replaceWithText` écrit des fins de ligne `\r\n` par défaut. Un script `#!/bin/sh` écrit ainsi
+  échoue (« /bin/sh^M: bad interpreter »). Passer `"\n"` en dernier argument.
+- La page interroge l'état chaque seconde. Rafraîchissement terminé : elle relit `map.json`, garde la vue (sauf après
+  une réorganisation), et propose « Nouveaux (n) » pour ne voir que les presets ajoutés.

@@ -10,7 +10,8 @@ SidusProcessor::SidusProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       paths { juce::File (SIDUS_HOME) },
       library (paths.database()),
-      favourites (paths.favourites())
+      favourites (paths.favourites()),
+      refresh ({ paths.home, paths.python(), paths.refreshStatus(), paths.refreshLock(), paths.refreshLog() })
 {
     auto parameter = std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "volume", 1 }, "Volume",

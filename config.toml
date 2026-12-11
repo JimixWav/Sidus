@@ -45,6 +45,11 @@ workers = 8           # no gain above 8 on an M1 Pro (8 performance cores)
 target_lufs = -18.0
 ceiling_dbfs = -1.0   # peaks win over the loudness target
 
+# Bringing the map up to date from the plug-in (sidus.refresh), while FL Studio plays
+[refresh]
+workers = 4             # 0.32 s per preset on an M1 Pro (NOTES.md, phase 2)
+confirm_above_s = 600   # longer than this, the plug-in asks before rendering
+
 # Comparing the sounds (sidus.analyze)
 [analysis]
 model = "models/larger_clap_music_and_speech"  # under data/, from Hugging Face laion/

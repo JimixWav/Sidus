@@ -48,7 +48,7 @@ def write_tone(path, freq):
 def lib(tmp_path, monkeypatch):
     # UMAP takes ten seconds to compile: one test uses the real one.
     real_project = analyze.project
-    monkeypatch.setattr(analyze, "project", lambda vectors, settings: vectors[:, :2])
+    monkeypatch.setattr(analyze, "project", lambda vectors, settings, start=None: vectors[:, :2])
     root, renders, file = tmp_path / "Presets", tmp_path / "renders", tmp_path / "embeddings" / "serum2.npy"
     (root / "Pack").mkdir(parents=True)
     renders.mkdir()
@@ -224,6 +224,12 @@ def test_the_real_projection_is_repeatable_and_separates_groups(lib):
     assert points.min() >= 0 and points.max() <= 1
     centres = points[:15].mean(axis=0), points[15:].mean(axis=0)
     assert np.linalg.norm(centres[0] - centres[1]) > 2 * max(points[:15].std(), points[15:].std())
+    # Starting from a map: repeatable too, and the groups stay where they were.
+    shifted = np.where(np.arange(30)[:, None] < 15, [0.2, 0.5], [0.8, 0.5]) + rng.normal(0, 0.01, (30, 2))
+    again = lib.project(vectors, SETTINGS.umap, start=shifted)
+    assert np.array_equal(again, lib.project(vectors, SETTINGS.umap, start=shifted))
+    assert again.min() >= 0 and again.max() <= 1
+    assert abs(again[:15].mean(axis=0) - [0.2, 0.5]).max() < 0.1 and abs(again[15:].mean(axis=0) - [0.8, 0.5]).max() < 0.1
 
 
 def test_a_table_cannot_be_read_with_truncated_sources(lib):
@@ -235,3 +241,103 @@ def test_schema_can_be_created_twice(tmp_path):
     analyze.connect(tmp_path / "a.db").close()
     db = analyze.connect(tmp_path / "a.db")
     assert isinstance(db, sqlite3.Connection) and db.execute("SELECT count(*) FROM preset_types").fetchone()[0] == 0
+
+
+def spread(vectors, settings, start=None):
+    """A fake map: low sounds on the left, high ones on the right."""
+    return np.column_stack([vectors.argmax(axis=1) / vectors.shape[1], np.full(len(vectors), 0.5)])
+
+
+def positions(lib):
+    return {row[0]: (row[1], row[2]) for row in lib.db.execute("SELECT preset_id, x, y FROM sounds")}
+
+
+def add(lib, tmp_path, name, freq):
+    (tmp_path / "Presets" / "Pack" / f"{name}.SerumPreset").write_bytes(make_preset(name))
+    index.update(lib.db, lib.synth)
+    lib.ids[name] = lib.db.execute("SELECT id FROM presets WHERE name = ?", (name,)).fetchone()[0]
+    lib.render(name, freq)
+
+
+@pytest.fixture
+def frozen(lib, monkeypatch):
+    monkeypatch.setattr(analyze, "project", spread)
+    monkeypatch.setattr(analyze, "SETTLE_AMONG", 3)  # 8 sounds in two groups: the 3 closest are in one
+    lib.run()
+
+    def no_projection(vectors, settings, start=None):
+        raise AssertionError("the map was computed again")
+
+    monkeypatch.setattr(analyze, "project", no_projection)
+    return positions(lib)
+
+
+def test_the_map_is_frozen_and_a_new_sound_settles_among_its_neighbours(lib, frozen, tmp_path):
+    add(lib, tmp_path, "BA - D", 115)
+    summary = lib.run()
+    after = positions(lib)
+    assert summary.placed == [lib.ids["BA - D"]]
+    assert {i: after[i] for i in frozen} == frozen
+    lows = [frozen[lib.ids[n]][0] for n in ("BA - A", "BA - B", "BA - C")]
+    assert abs(after[lib.ids["BA - D"]][0] - np.mean(lows)) < 0.05
+
+
+def test_a_sound_that_changed_moves_and_no_other_does(lib, frozen):
+    lib.render("BA - A", freq=2150, at="t2")
+    summary = lib.run()
+    after = positions(lib)
+    assert summary.placed == [lib.ids["BA - A"]]
+    assert after[lib.ids["BA - A"]][0] > 0.5  # among the high sounds now
+    assert all(after[i] == p for i, p in frozen.items() if i != lib.ids["BA - A"])
+
+
+def test_nothing_new_nothing_moves(lib, frozen):
+    assert lib.run().placed == [] and positions(lib) == frozen
+
+
+def test_reorganising_starts_from_the_current_map(lib, frozen, monkeypatch):
+    seen = []
+
+    def again(vectors, settings, start=None):
+        seen.append(start)
+        return spread(vectors, settings) * 0.5 + 0.25
+
+    monkeypatch.setattr(analyze, "project", again)
+    lib.run(how="reorganise")
+    ids = lib.stored().ids.tolist()
+    assert np.array_equal(seen[0], np.array([frozen[i] for i in ids]))
+    assert positions(lib) != frozen
+    lib.run(how="full")
+    assert seen[1] is None
+    with pytest.raises(ValueError, match="layout"):
+        lib.run(how="shuffle")
+
+
+def test_a_new_sound_is_not_pulled_away_by_a_lone_neighbour():
+    placed = np.array([[0.2, 0.2], [0.21, 0.2], [0.2, 0.22], [0.9, 0.9]])
+    similarity = np.array([[0.9, 0.8, 0.7, 0.95]])  # the closest sound sits alone, far away
+    x, y = analyze.settle(similarity, placed)[0]
+    assert abs(x - 0.2) < 0.02 and abs(y - 0.2) < 0.02
+
+
+def test_new_points_never_hide_each_other_or_the_old_ones():
+    rng = np.random.default_rng(0)
+    placed = rng.uniform(0.3, 0.7, (400, 2))
+    targets = np.repeat(placed[:1], 5, axis=0)  # five new sounds that all aim at the same old point
+    spots = analyze.separate(targets, placed)
+    usual = np.median(np.sort(np.linalg.norm(placed[:, None] - placed[None], axis=2), axis=1)[:, 1])
+    everything = np.vstack([placed, spots])
+    gaps = np.linalg.norm(everything[:, None] - everything[None], axis=2)
+    np.fill_diagonal(gaps, np.inf)
+    assert gaps[400:].min() >= usual - 1e-9
+    assert np.linalg.norm(spots - placed[0], axis=1).max() < 6 * usual  # still next to their target
+    assert np.array_equal(spots, analyze.separate(targets, placed))  # and always the same spots
+
+
+def test_alignment_turns_scales_and_shifts_but_never_mirrors():
+    rng = np.random.default_rng(0)
+    target = rng.uniform(0, 1, (50, 2))
+    turn = np.array([[np.cos(1.0), -np.sin(1.0)], [np.sin(1.0), np.cos(1.0)]])
+    assert np.allclose(analyze.align(target @ turn * 3 + 7, target), target)
+    mirrored = analyze.align(target * [-1, 1], target)
+    assert not np.allclose(mirrored, target)

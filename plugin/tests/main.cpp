@@ -4,9 +4,17 @@
 #include "Favourites.h"
 #include "PresetLibrary.h"
 #include "PreviewPlayer.h"
+#include "Refresh.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <signal.h>
+#include <spawn.h>
 #include <sqlite3.h>
+#include <sys/file.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+extern char** environ;
 
 using namespace sidus;
 
@@ -318,15 +326,89 @@ public:
     }
 };
 
+class RefreshTests final : public juce::UnitTest
+{
+public:
+    RefreshTests() : UnitTest ("Refresh") {}
+
+    static bool waitFor (std::function<bool()> condition)
+    {
+        for (int i = 0; i < 100; ++i, juce::Thread::sleep (20))
+            if (condition())
+                return true;
+        return false;
+    }
+
+    void runTest() override
+    {
+        auto dir = juce::File::createTempFile ("");
+        dir.createDirectory();
+        // Stands for .venv/bin/python: writes down how it was called, and where.
+        const auto python = dir.getChildFile ("python");
+        python.replaceWithText ("#!/bin/sh\necho \"$(pwd) $*\" > \"$(dirname \"$0\")/called.txt\"\necho started\n", false, false, "\n");
+        python.setExecutePermission (true);
+        const Refresh refresh ({ dir, python, dir.getChildFile ("refresh.json"), dir.getChildFile ("refresh.lock"), dir.getChildFile ("logs/refresh.log") });
+
+        beginTest ("never ran: not running, empty status");
+        expect (! refresh.isRunning());
+        expect (refresh.status().getProperty ("running", true) == juce::var (false));
+        expect (! refresh.stop());
+
+        beginTest ("started in the background, in the project, with the options");
+        {
+            expect (refresh.start (true, true).isEmpty());
+            expect (waitFor ([&] { return dir.getChildFile ("called.txt").existsAsFile(); }));
+            expect (dir.getChildFile ("called.txt").loadFileAsString().trim()
+                    == dir.getFullPathName() + " -m sidus.refresh --background --reorganise --yes");
+            expect (waitFor ([&] { return dir.getChildFile ("logs/refresh.log").loadFileAsString().contains ("started"); }), "output goes to the log");
+            dir.getChildFile ("called.txt").deleteFile();
+            expect (refresh.start (false, false).isEmpty());
+            expect (waitFor ([&] { return dir.getChildFile ("called.txt").loadFileAsString().trim().endsWith ("-m sidus.refresh --background"); }));
+        }
+
+        beginTest ("while a refresh holds the lock: running, no second one, Stop reaches it");
+        {
+            pid_t sleeper = 0;
+            char* sleep[] = { const_cast<char*> ("/bin/sleep"), const_cast<char*> ("30"), nullptr };
+            expect (posix_spawn (&sleeper, "/bin/sleep", nullptr, nullptr, sleep, environ) == 0);
+            dir.getChildFile ("refresh.json").replaceWithText ("{\"state\": \"running\", \"step\": \"render\", \"pid\": " + juce::String (sleeper) + "}");
+            const auto fd = ::open (dir.getChildFile ("refresh.lock").getFullPathName().toRawUTF8(), O_RDWR | O_CREAT, 0644);
+            expect (::flock (fd, LOCK_EX | LOCK_NB) == 0);
+
+            expect (refresh.isRunning());
+            const auto status = refresh.status();
+            expect (status.getProperty ("running", false) == juce::var (true) && status.getProperty ("step", {}) == juce::var ("render"));
+            expect (refresh.start (false, false).isNotEmpty());
+            expect (refresh.stop());
+            int ended = 0;
+            expect (::waitpid (sleeper, &ended, 0) == sleeper && WIFSIGNALED (ended) && WTERMSIG (ended) == SIGTERM, "the process got SIGTERM");
+
+            ::flock (fd, LOCK_UN);
+            ::close (fd);
+            expect (! refresh.isRunning());
+            expect (! refresh.stop(), "no lock, no signal: the pid in the file may be anybody's now");
+        }
+
+        beginTest ("no Python: says so");
+        {
+            const Refresh lost ({ dir, dir.getChildFile ("nothing"), dir.getChildFile ("r.json"), dir.getChildFile ("r.lock"), dir.getChildFile ("r.log") });
+            expect (lost.start (false, false).contains ("no Python"));
+        }
+
+        dir.deleteRecursively();
+    }
+};
+
 static PreviewPlayerTests previewPlayerTests;
 static PresetLibraryTests presetLibraryTests;
 static FavouritesTests favouritesTests;
+static RefreshTests refreshTests;
 
 int main()
 {
     juce::UnitTestRunner runner;
     runner.setAssertOnFailure (false);
-    runner.runTests ({ &previewPlayerTests, &presetLibraryTests, &favouritesTests });  // not JUCE's own tests
+    runner.runTests ({ &previewPlayerTests, &presetLibraryTests, &favouritesTests, &refreshTests });  // not JUCE's own tests
 
     int failures = 0;
 

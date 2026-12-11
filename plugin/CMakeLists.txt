@@ -18,7 +18,8 @@ get_filename_component(SIDUS_HOME "${CMAKE_CURRENT_SOURCE_DIR}/.." REALPATH)
 set(SIDUS_CORE_SOURCES
     src/Favourites.cpp
     src/PreviewPlayer.cpp
-    src/PresetLibrary.cpp)
+    src/PresetLibrary.cpp
+    src/Refresh.cpp)
 
 juce_add_plugin(Sidus
     PRODUCT_NAME "Sidus"

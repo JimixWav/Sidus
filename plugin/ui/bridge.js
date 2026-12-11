@@ -24,6 +24,15 @@ const sidus = (() => {
   const audio = inPlugin ? null : new Audio();
   const favourites = new Set();
   let volume = 0, saved = "";
+  // A refresh in slow motion, to try the page: index, 20 renders, analysis, map.
+  let fake = { state: "done", running: false, added: [], finished: "2026-12-12T00:00:00", on_map: 0 };
+  function pretend(reorganise, confirmed) {
+    if (!confirmed && !reorganise) { fake = { state: "confirm", running: false, to_render: 1900, estimate_s: 700 }; return; }
+    const steps = [["index", 0], ...Array.from({ length: 21 }, (_, i) => ["render", i]), ["analyze", 0], ["map", 0]];
+    fake = { state: "running", running: true, started: new Date().toISOString(), reorganise, step: "index" };
+    steps.forEach(([step, done], i) => setTimeout(() => { if (fake.running) Object.assign(fake, { step, done, total: 20 }); }, 250 * i));
+    setTimeout(() => { if (fake.running) fake = { state: "done", running: false, reorganise, added: reorganise ? [] : [1, 2, 3], found: { new: 3, updated: 0, missing: 1 }, rendered: { ok: 3, flagged: 0, failed: 0 }, finished: new Date().toISOString() }; }, 250 * steps.length);
+  }
   const placeholders = {
     status: () => ({ sampleRate: 0, blocks: 0, playing: audio && !audio.paused ? Number(audio.dataset.id) : 0, volume }),
     preset: ([id]) => ({ id, name: `preset ${id}`, plugin: "serum2", path: "", hasRender: true }),
@@ -33,6 +42,9 @@ const sidus = (() => {
     startDrag: () => ({ ok: false, reason: "seulement dans le plugin" }),
     reveal: () => false,
     favourites: () => [...favourites].sort((a, b) => a - b),
+    refreshStatus: () => ({ ...fake }),
+    refresh: ([reorganise, confirmed]) => { if (fake.running) return { ok: false, reason: "a refresh is already running" }; pretend(reorganise, confirmed); return { ok: true, reason: "" }; },
+    stopRefresh: () => { if (!fake.running) return false; fake = { state: "stopped", running: false, finished: new Date().toISOString() }; return true; },
     setFavourite: ([id, on]) => { on ? favourites.add(id) : favourites.delete(id); return [...favourites].sort((a, b) => a - b); },
     log: ([text]) => console.log(text),
     loadUiState: () => saved,
@@ -49,7 +61,7 @@ const sidus = (() => {
   }
 
   const api = { inPlugin, call, mapUrl: inPlugin ? "/data/map.json" : "../plugin-data/map.json" };
-  for (const name of ["status", "preset", "play", "stop", "setVolume", "startDrag", "reveal", "favourites", "setFavourite", "log", "loadUiState", "saveUiState"])
+  for (const name of ["status", "preset", "play", "stop", "setVolume", "startDrag", "reveal", "favourites", "setFavourite", "refreshStatus", "refresh", "stopRefresh", "log", "loadUiState", "saveUiState"])
     api[name] = (...params) => call(name, ...params);
 
   // Errors of the page end up in data/logs/plugin.log, the only place to read them in FL.

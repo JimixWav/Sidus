@@ -175,8 +175,9 @@ AGPLv3 (code publié, compatible avec DawDreamer en GPL-3.0) ou licence Starter.
   fonctionne, avec des résultats inégaux
 - Phase 4 : en cours. Nouveau cap le 2026-12-11 : plugin VST3 dans FL Studio (JUCE 9, interface web).
   4a validée dans FL le 2026-12-11 (son, clavier, glisser vers Serum). Projet renommé Sidus le même jour.
-  4b écrite le 2026-12-12 (carte, voisins, filtres, recherche, favoris), essayée dans le navigateur ;
-  essai dans FL à faire
+  4b validée dans FL le 2026-12-12 (carte, voisins, filtres, recherche, glisser vers Serum).
+  4c écrite le 2026-12-12 (sidus.refresh, carte figée, Réorganiser, progression dans le plugin), essayée sur
+  l'échantillon et dans le navigateur ; essai dans FL avec de nouveaux presets à faire
 - Phase 5 : à faire
 - Phase 6 : à faire
 - Phase 7 : à faire

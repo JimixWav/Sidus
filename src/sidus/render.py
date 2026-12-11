@@ -13,6 +13,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -21,6 +22,8 @@ from . import config
 from .adapters.base import RenderProtocol, RenderResult
 
 SANDBOX = "/usr/bin/sandbox-exec"
+_running: set[int] = set()  # process groups of the renders under way, for stop_all()
+_running_lock = threading.Lock()
 
 
 def sandbox_profile(read_only: list[str]) -> str:
@@ -39,6 +42,8 @@ def run_isolated(args: list[str], timeout_s: float) -> tuple[int | None, str]:
     process = subprocess.Popen(
         command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True
     )
+    with _running_lock:
+        _running.add(process.pid)
     try:
         _, stderr = process.communicate(timeout=timeout_s)
         return process.returncode, stderr
@@ -46,6 +51,21 @@ def run_isolated(args: list[str], timeout_s: float) -> tuple[int | None, str]:
         os.killpg(process.pid, signal.SIGKILL)
         process.communicate()
         return None, ""
+    finally:
+        with _running_lock:
+            _running.discard(process.pid)
+
+
+def stop_all() -> None:
+    """Kill every render under way, synth included: each runs in a process group of its own,
+    out of reach of a signal sent to ours."""
+    with _running_lock:
+        groups = list(_running)
+    for group in groups:
+        try:
+            os.killpg(group, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass  # finished in the meantime
 
 
 def render_isolated(

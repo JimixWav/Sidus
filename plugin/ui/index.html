@@ -8,7 +8,15 @@
 html, body { height: 100%; }
 body { font: 14px/1.4 system-ui; margin: 0; background: var(--page); color: var(--ink); display: grid; grid-template-rows: auto auto minmax(0, 1fr); -webkit-user-select: none; user-select: none; overflow: hidden; }
 header { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .6rem .8rem .3rem; }
-#chips { display: flex; flex-wrap: wrap; gap: .3rem; padding: .1rem .8rem .5rem; }
+#bar { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; padding: .1rem .8rem .5rem; }
+#chips { display: flex; flex-wrap: wrap; gap: .3rem; flex: 1 1 30rem; }
+#refresh { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-left: auto; }
+#refresh progress { width: 7rem; }
+#refreshText { color: var(--soft); font-size: .9em; }
+#refreshText.bad { color: var(--bad); }
+#refresh button { padding: .15rem .55rem; font-size: .9em; }
+#mapBox { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .6rem; color: var(--soft); font-size: .86em; }
+#mapBox button { margin-top: .4rem; }
 button, input, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .3rem .6rem; }
 button { cursor: pointer; } button:hover { border-color: var(--soft); }
 :is(button, input, select, .item):focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
@@ -56,7 +64,18 @@ h2 { font-size: 1.05rem; margin: 0 0 .15rem; overflow-wrap: anywhere; } h3 { fon
   <button id="stop" title="Espace">■ Stop</button>
   <div class="volume"><label for="volume">Volume</label><input id="volume" type="range" min="-48" max="12" step="0.5" value="0"><span id="volumeText" class="num">0 dB</span></div>
 </header>
-<div id="chips" role="group" aria-label="Types en couleur, 3 au plus"></div>
+<div id="bar">
+  <div id="chips" role="group" aria-label="Types en couleur, 3 au plus"></div>
+  <div id="refresh" aria-live="polite">
+    <span id="refreshText"></span>
+    <progress id="refreshBar" hidden></progress>
+    <button id="newOnly" aria-pressed="false" hidden></button>
+    <button id="refreshGo" title="Ajoute à la carte les presets nouveaux ou modifiés, sans bouger les autres">⟳ Rafraîchir</button>
+    <button id="refreshYes" hidden>Lancer</button>
+    <button id="refreshLater" hidden>Plus tard</button>
+    <button id="refreshStop" hidden>Arrêter</button>
+  </div>
+</div>
 <main>
   <div id="plot">
     <canvas id="map"></canvas>
@@ -70,6 +89,12 @@ h2 { font-size: 1.05rem; margin: 0 0 .15rem; overflow-wrap: anywhere; } h3 { fon
     <div id="card"></div>
     <section id="foundBox" hidden><h3 id="foundTitle"></h3><div id="found"></div></section>
     <section id="nearBox" hidden><h3 id="nearTitle"></h3><div id="near"></div></section>
+    <section id="mapBox">
+      <div id="reorganiseText">Les nouveaux presets se placent près des sons qui leur ressemblent, sans bouger les autres.
+      Après de nombreux ajouts, la carte peut être réorganisée.</div>
+      <button id="reorganise">Réorganiser la carte…</button>
+      <span id="reorganiseAsk" hidden><button id="reorganiseYes">Réorganiser</button> <button id="reorganiseNo">Annuler</button></span>
+    </section>
     <p id="help">Clic sur un point : écouter et voir ses voisins. Maj + survol : écouter au passage. Molette : zoomer,
     glisser : se déplacer. Clic sur un voisin : l'écouter ; double-clic : passer à lui.<br>
     ↑ ↓ : parcourir la liste en écoutant. Entrée ou → : passer au preset entendu. ← : revenir. Espace : arrêter ou

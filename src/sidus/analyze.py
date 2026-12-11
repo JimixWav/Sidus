@@ -1,11 +1,15 @@
 """Compare the rendered presets by sound: embeddings, neighbours, 2D map and guessed types.
 
-Usage: .venv/bin/python -m sidus.analyze [--full]
+Usage: .venv/bin/python -m sidus.analyze [--full] [--layout keep|reorganise|full]
        .venv/bin/python -m sidus.analyze --search "dark growling bass" [--count N]
 
 Only new or modified renders go through the model, and they are saved as they come: run
-the same command again after an interruption. The map, the neighbours and the guesses
-depend on every preset, so they are computed again each time, in seconds.
+the same command again after an interruption. The neighbours and the guesses depend on
+every preset, so they are computed again each time, in seconds.
+
+The map is the user's landmark, so by default it is frozen (`keep`): placed points stay,
+new or modified sounds settle among their closest placed sounds. `reorganise` computes the
+whole map again starting from the current positions, `full` from scratch. Figures in NOTES.md.
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ import os
 import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -58,6 +62,14 @@ CREATE VIEW IF NOT EXISTS preset_types AS
 VERSION = 1  # raise it when the descriptors or the way sounds are fed to the model change
 CHUNK = 128  # renders between two saves
 SEARCH_SENTENCE = "This is a sound of {}."  # finds more than the bare words, figures in NOTES.md
+LAYOUTS = ("keep", "reorganise", "full")
+SETTLE_AMONG = 10   # a new sound settles among this many of its closest placed sounds...
+SETTLE_SPREAD = 0.05  # ...around the densest of them: those further than this weigh little (map is 1 wide)
+SEPARATION = (0.002, 0.01)  # a new point keeps the map's usual gap to the others, within these bounds
+GOLDEN_ANGLE = 2.39996323
+# Reorganising: fewer epochs than UMAP's 500 leave the landmarks where they were. On the
+# real map (2026-12-12): half the points move by less than 0.02, same quality, 2 s.
+REORGANISE_EPOCHS = 200
 
 
 @dataclass(frozen=True)
@@ -122,6 +134,8 @@ class Summary:
     unreadable: int = 0
     guessed: int = 0
     seconds: float = 0.0
+    fresh: list[int] = field(default_factory=list)  # embedded in this run
+    placed: list[int] = field(default_factory=list)  # given a position in this run
 
 
 def connect(path: Path | None = None) -> sqlite3.Connection:
@@ -162,14 +176,86 @@ def vote(table: np.ndarray, kinds: np.ndarray, voters: int) -> tuple[np.ndarray,
     return names[scores.argmax(axis=1)], scores.max(axis=1) / weights.sum(axis=1)
 
 
-def project(vectors: np.ndarray, settings: dict) -> np.ndarray:
-    """Positions between 0 and 1, with the same scale on both axes. The same sounds and
-    settings always give the same map."""
+def project(vectors: np.ndarray, settings: dict, start: np.ndarray | None = None) -> np.ndarray:
+    """Positions between 0 and 1, with the same scale on both axes. The same sounds,
+    settings and `start` (positions to begin from, else UMAP's own) always give the same map."""
     import umap  # slow to import
 
-    points = umap.UMAP(**settings | {"n_neighbors": min(settings["n_neighbors"], len(vectors) - 1)}).fit_transform(vectors)
+    settings = settings | {"n_neighbors": min(settings["n_neighbors"], len(vectors) - 1)}
+    if start is not None:  # a hair of noise keeps identical starting points apart
+        settings |= {"init": (start - 0.5) * 20 + np.random.default_rng(0).normal(0, 1e-3, start.shape), "n_epochs": REORGANISE_EPOCHS}
+    points = umap.UMAP(**settings).fit_transform(vectors)
+    if start is not None:
+        # UMAP stretches each axis of the start on its own: turn, scale and shift the result
+        # back onto the start, then shrink it into the square only if it spills over.
+        points = align(points, start)
+        return 0.5 + (points - 0.5) / max(1.0, 2 * np.abs(points - 0.5).max())
     points = points - (points.min(axis=0) + points.max(axis=0)) / 2
     return points / (2 * np.abs(points).max()) + 0.5
+
+
+def align(points: np.ndarray, target: np.ndarray) -> np.ndarray:
+    """`points` turned, scaled and shifted, never mirrored nor stretched, to lie as close as
+    possible to `target` (Procrustes)."""
+    a, b = points - points.mean(axis=0), target - target.mean(axis=0)
+    u, singular, vt = np.linalg.svd(a.T @ b)
+    keep = np.diag([1.0, np.sign(np.linalg.det(u @ vt))])
+    return a @ (u @ keep @ vt) * ((singular * np.diag(keep)).sum() / (a**2).sum()) + target.mean(axis=0)
+
+
+def settle(similarity: np.ndarray, placed: np.ndarray) -> np.ndarray:
+    """Positions for new sounds on a frozen map.
+
+    `similarity` has a row per new sound and a column per placed sound, whose positions are
+    `placed`. A new sound goes to the weighted mean of its closest placed sounds, centred on
+    the one that has the others nearest (the medoid): a neighbour that sits in another region
+    of the map does not pull the new sound into the void between the two."""
+    near = closest(similarity, min(SETTLE_AMONG, len(placed)))
+    points = placed[near]  # new sound, neighbour, xy
+    gaps = np.linalg.norm(points[:, :, None] - points[:, None], axis=3)
+    medoid = points[np.arange(len(points)), gaps.sum(axis=2).argmin(axis=1)]
+    weights = np.exp(-((np.linalg.norm(points - medoid[:, None], axis=2) / SETTLE_SPREAD) ** 2))
+    return (points * weights[..., None]).sum(axis=1) / weights.sum(axis=1)[:, None]
+
+
+def separate(targets: np.ndarray, placed: np.ndarray) -> np.ndarray:
+    """Moves each new point, if needed, to the free spot closest to its target, so that no
+    two points sit on top of each other: only one of them could be clicked. Free means as far
+    from every other point as two neighbouring points usually are on this map."""
+    from scipy.spatial import cKDTree
+
+    tree = cKDTree(placed)
+    usual = np.median(tree.query(placed, k=2)[0][:, 1]) if len(placed) > 1 else SEPARATION[1]
+    gap = float(np.clip(usual, *SEPARATION))
+    taken: list[np.ndarray] = []
+    for target in targets:
+        for step in range(2000):  # a spiral of spots around the target, closest first
+            angle = step * GOLDEN_ANGLE
+            spot = target + gap * 0.5 * np.sqrt(step) * np.array([np.cos(angle), np.sin(angle)])
+            if not (0 <= spot).all() or not (spot <= 1).all():
+                continue
+            if tree.query(spot)[0] >= gap and all(np.linalg.norm(spot - other) >= gap for other in taken):
+                break
+        taken.append(spot)
+    return np.array(taken).reshape(len(targets), 2)
+
+
+def layout(db: sqlite3.Connection, stored: Embeddings, settings: Settings, how: str, fresh: set[int]) -> tuple[np.ndarray, list[int]]:
+    """Positions of every stored sound, in order, and the ids that were not placed before."""
+    if how not in LAYOUTS:
+        raise ValueError(f"layout must be one of {LAYOUTS}, not {how!r}")
+    ids = stored.ids.tolist()
+    before = {row[0]: (row[1], row[2]) for row in db.execute("SELECT preset_id, x, y FROM sounds WHERE x IS NOT NULL")}
+    kept = np.array([i in before and i not in fresh for i in ids])
+    if how == "full" or kept.sum() < 4:  # nothing to hold on to
+        return project(stored.vectors, settings.umap), ids
+    points = np.array([before.get(i, (np.nan, np.nan)) if k else (np.nan, np.nan) for i, k in zip(ids, kept)], "f8")
+    new = np.flatnonzero(~kept)
+    if len(new):
+        points[new] = separate(settle(stored.vectors[new] @ stored.vectors[kept].T, points[kept]), points[kept])
+    if how == "reorganise":
+        points = project(stored.vectors, settings.umap, start=points)
+    return points, [ids[row] for row in new]
 
 
 def _listen(path: Path) -> tuple[np.ndarray, dict]:
@@ -179,7 +265,7 @@ def _listen(path: Path) -> tuple[np.ndarray, dict]:
     return clap.to_clap_rate(audio, rate), described
 
 
-def embed(db: sqlite3.Connection, plugin: str, model, renders: Path, file: Path, settings: Settings, *, full: bool = False, log=lambda message: None) -> tuple[Embeddings, Summary]:
+def embed(db: sqlite3.Connection, plugin: str, model, renders: Path, file: Path, settings: Settings, *, full: bool = False, log=lambda message: None, progress=lambda done, total: None) -> tuple[Embeddings, Summary]:
     """Bring the embeddings and the descriptors in step with the renders.
 
     `model` is a function that returns the CLAP model: nothing to do, nothing to load."""
@@ -221,8 +307,10 @@ def embed(db: sqlite3.Connection, plugin: str, model, renders: Path, file: Path,
                     [{"id": i, "source": wanted[i], **described} for i, (_, described) in heard.items()],
                 )
             summary.embedded += len(heard)
+            summary.fresh += list(heard)
             done = start + len(jobs)
             log(f"{done}/{len(todo)}  {time.perf_counter() - started:.0f} s")
+            progress(done, len(todo))
 
     stored = stored.only(wanted.keys() - unreadable)
     if set(stored.ids.tolist()) != set(Embeddings.load(file).ids.tolist()):
@@ -233,16 +321,20 @@ def embed(db: sqlite3.Connection, plugin: str, model, renders: Path, file: Path,
     return stored, summary
 
 
-def run(db: sqlite3.Connection, plugin: str, model, renders: Path, file: Path, settings: Settings, *, full: bool = False, log=lambda message: None) -> Summary:
-    """Everything: embeddings, then neighbours, map and guesses, the latter in one transaction."""
+def run(
+    db: sqlite3.Connection, plugin: str, model, renders: Path, file: Path, settings: Settings,
+    *, full: bool = False, how: str = "keep", log=lambda message: None, progress=lambda done, total: None,
+) -> Summary:
+    """Everything: embeddings, then neighbours, map and guesses, the latter in one transaction.
+    `how` lays out the map, see LAYOUTS."""
     started = time.perf_counter()
-    stored, summary = embed(db, plugin, model, renders, file, settings, full=full, log=log)
+    stored, summary = embed(db, plugin, model, renders, file, settings, full=full, log=log, progress=progress)
     if len(stored.ids) < 4:
         raise RuntimeError(f"a map needs a few sounds, found {len(stored.ids)}: run sidus.batch first")
     ids = stored.ids.tolist()
     table = similarities(stored.vectors)
     near = closest(table, min(settings.neighbours, len(ids) - 1))
-    points = project(stored.vectors, settings.umap)
+    points, summary.placed = layout(db, stored, settings, how, set(summary.fresh))
     guesses = guess(db, stored, table, settings)
     plugin_rows = "preset_id IN (SELECT id FROM presets WHERE plugin = ?)"
     with db:
@@ -287,6 +379,7 @@ def main() -> None:
     parser.add_argument("--full", action="store_true", help="send every render through the model again")
     parser.add_argument("--search", metavar="TEXT", help="instead, list the presets that sound like this, in English")
     parser.add_argument("--count", type=int, default=20, help="number of search results")
+    parser.add_argument("--layout", choices=LAYOUTS, default="keep", help="keep the placed points (default), reorganise from them, or start afresh")
     args = parser.parse_args()
     db, adapter, settings = connect(), Serum2Adapter(), Settings.load()
     loaded = []
@@ -302,8 +395,8 @@ def main() -> None:
             row = db.execute("SELECT p.name, p.pack, t.category FROM presets p JOIN preset_types t ON t.preset_id = p.id WHERE p.id = ?", (i,)).fetchone()
             print(f"{score:.2f}  {row['name']}  ({row['category'] or 'no type'}, {row['pack']})")
         return
-    s = run(db, adapter.name, model, batch.renders_dir(adapter), file, settings, full=args.full, log=lambda message: print(message, flush=True))
-    print(f"embedded {s.embedded}, already up to date {s.up_to_date}, removed {s.removed}, unreadable {s.unreadable}, types guessed {s.guessed}, {s.seconds:.0f} s")
+    s = run(db, adapter.name, model, batch.renders_dir(adapter), file, settings, full=args.full, how=args.layout, log=lambda message: print(message, flush=True))
+    print(f"embedded {s.embedded}, already up to date {s.up_to_date}, removed {s.removed}, unreadable {s.unreadable}, newly placed {len(s.placed)}, types guessed {s.guessed}, {s.seconds:.0f} s")
 
 
 if __name__ == "__main__":

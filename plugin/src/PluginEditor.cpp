@@ -172,6 +172,25 @@ juce::WebBrowserComponent::Options SidusEditor::options()
                 ids.add (id);
             done (ids);
         })
+        .withNativeFunction ("refreshStatus", [this] (Args, Done done)
+        {
+            done (owner.refresh.status());
+        })
+        .withNativeFunction ("refresh", [this] (Args args, Done done)
+        {
+            const auto reorganise = args.size() > 0 && (bool) args[0];
+            const auto confirmed = args.size() > 1 && (bool) args[1];
+            const auto reason = owner.refresh.start (reorganise, confirmed);
+            log (reason.isEmpty() ? juce::String ("refresh started") + (reorganise ? ", reorganise" : "") + (confirmed ? ", confirmed" : "")
+                                  : "refresh not started: " + reason);
+            done (object ({ { "ok", reason.isEmpty() }, { "reason", reason } }));
+        })
+        .withNativeFunction ("stopRefresh", [this] (Args, Done done)
+        {
+            const auto stopped = owner.refresh.stop();
+            log (stopped ? "refresh asked to stop" : "no refresh to stop");
+            done (stopped);
+        })
         .withNativeFunction ("log", [] (Args args, Done done)
         {
             log ("page: " + args[0].toString());
