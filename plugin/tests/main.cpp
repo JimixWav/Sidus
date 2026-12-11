@@ -7,7 +7,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <sqlite3.h>
 
-using namespace nebula;
+using namespace sidus;
 
 namespace
 {
@@ -235,7 +235,7 @@ public:
     {
         auto dir = juce::File::createTempFile ("");
         dir.createDirectory();
-        const auto file = dir.getChildFile ("nebula.db");
+        const auto file = dir.getChildFile ("sidus.db");
 
         beginTest ("finds a preset by id, read-only");
         {

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr"><meta charset="utf-8"><title>Nebula+ : la carte</title>
+<html lang="fr"><meta charset="utf-8"><title>Sidus : la carte</title>
 <meta name="viewport" content="width=device-width">
 <style>
 :root { color-scheme: light; --page:#f6f6f6; --surface:#fff; --ink:#191919; --soft:#666; --line:#d9d9d9; --dot:#c4c4c4; --s1:#257de0; --s2:#f47230; --s3:#00b894; }
@@ -57,7 +57,7 @@ aside { padding: 1rem; }
 const D = /*DATA*/null, $ = q => document.querySelector(q), P = D.points, N = P.length;
 const KINDS = {bass:"Basses", lead:"Leads", pad:"Pads", pluck:"Plucks", keys:"Claviers", fx:"Effets", perc:"Percussions", seq:"Séquences", chord:"Accords", other:"Autres", "":"Sans type"};
 const ONE = {bass:"basse", lead:"lead", pad:"pad", pluck:"pluck", keys:"clavier", fx:"effet", perc:"percussion", seq:"séquence", chord:"accord", other:"autre", "":"sans type"};
-const PAD = 24, KEY = "nebula-map-votes";
+const PAD = 24, KEY = "nebula-map-votes"  /* name from before the project was called Sidus */;
 let sel = D.quiz[0], colors = ["bass", "pad", "perc"], votes = {}, queue = [], marked = [], view = {k: 1, x: 0, y: 0}, drag = null;
 try { votes = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
 const audio = new Audio(), canvas = $("#plot canvas"), g = canvas.getContext("2d"), tip = $("#tip");

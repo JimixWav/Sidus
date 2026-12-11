@@ -1,6 +1,6 @@
 """Render every indexed preset to data/renders/<plugin>/<id>.flac, checked and levelled.
 
-Usage: .venv/bin/python -m nebula.batch [--limit N] [--workers N] [--retry-failed] [--verify N]
+Usage: .venv/bin/python -m sidus.batch [--limit N] [--workers N] [--retry-failed] [--verify N]
 
 Each preset gets its own subprocess, so a crash or a hang costs one preset, and every
 render starts from the same random state. Results are saved one by one: run the same
@@ -120,7 +120,7 @@ def doubts(peak_dbfs: float, init_distance: float, read_back: dict) -> str:
 def render_preset(adapter: Adapter, preset: sqlite3.Row, settings: Settings, init: np.ndarray) -> Rendered:
     """Render, check and level one preset. Writes neither to the database nor to `renders`."""
     rate = settings.protocol.sample_rate
-    with tempfile.TemporaryDirectory(prefix="nebula-batch-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="sidus-batch-") as tmp:
         wav = Path(tmp) / "raw.wav"
         result = adapter.render(Path(preset["path"]), wav, settings.protocol)
         audio = soundfile.read(wav, dtype="float32", always_2d=True)[0] if result.ok else None
@@ -173,7 +173,7 @@ def _save(db: sqlite3.Connection, row: dict) -> None:
 
 def _init_sound(adapter: Adapter, settings: Settings) -> np.ndarray:
     """What the synth plays when no preset is loaded. Also proves that rendering works at all."""
-    with tempfile.TemporaryDirectory(prefix="nebula-batch-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="sidus-batch-") as tmp:
         wav = Path(tmp) / "init.wav"
         result = adapter.render(None, wav, settings.protocol)
         if not result.ok:

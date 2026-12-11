@@ -1,10 +1,10 @@
 // Calls the native functions of the plug-in, registered in plugin/src/PluginEditor.cpp.
 // Same messages as JUCE's own webview-interop script ("__juce__invoke", answered by
 // "__juce__complete"), rewritten here to keep the page free of build steps.
-// Outside the plug-in (a browser), `nebula.inPlugin` is false and calls get placeholder answers.
+// Outside the plug-in (a browser), `sidus.inPlugin` is false and calls get placeholder answers.
 "use strict";
 
-const nebula = (() => {
+const sidus = (() => {
   const juce = window.__JUCE__;
   const inPlugin = Boolean(juce && juce.backend && juce.initialisationData && juce.initialisationData.__juce__functions);
   const waiting = new Map();

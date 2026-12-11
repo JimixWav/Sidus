@@ -7,17 +7,17 @@
 
 #include <atomic>
 
-namespace nebula
+namespace sidus
 {
 
 /** The plug-in: an instrument that plays the stored renders of presets through its own
     output, so that the preview goes through FL Studio's mixer. It ignores incoming notes. */
-class NebulaProcessor final : public juce::AudioProcessor,
+class SidusProcessor final : public juce::AudioProcessor,
                               private juce::Timer
 {
 public:
-    NebulaProcessor();
-    ~NebulaProcessor() override;
+    SidusProcessor();
+    ~SidusProcessor() override;
 
     // Previews, from the message thread -----------------------------------------
     /** Loads the render of this preset in the background and plays it. False if there is none. */
@@ -48,7 +48,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "Nebula+"; }
+    const juce::String getName() const override { return "Sidus"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -72,13 +72,13 @@ private:
     std::atomic<std::uint64_t> blocks { 0 };
 
     juce::AudioFormatManager formats;
-    juce::ThreadPool loader { juce::ThreadPoolOptions{}.withThreadName ("Nebula+ loader").withNumberOfThreads (1) };
+    juce::ThreadPool loader { juce::ThreadPoolOptions{}.withThreadName ("Sidus loader").withNumberOfThreads (1) };
     std::atomic<int> latestRequest { 0 };
 
     juce::CriticalSection uiLock;  // the host may save the project from another thread
     juce::String uiState;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NebulaProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SidusProcessor)
 };
 
-} // namespace nebula
+} // namespace sidus

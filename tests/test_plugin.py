@@ -34,7 +34,7 @@ def test_the_page_calls_only_functions_that_the_plugin_registers():
 
 
 def test_installation_writes_only_our_bundle():
-    assert plugin.INSTALLED == Path.home() / "Library/Audio/Plug-Ins/VST3/Nebula+.vst3"
+    assert plugin.INSTALLED == Path.home() / "Library/Audio/Plug-Ins/VST3/Sidus.vst3"
     assert plugin.BUILT.name == plugin.INSTALLED.name
 
 
@@ -45,7 +45,7 @@ HOST = textwrap.dedent(
     import numpy as np
     path, state = sys.argv[1], sys.argv[2]
     engine = dd.RenderEngine(48000, 512)
-    synth = engine.make_plugin_processor("nebula", path)
+    synth = engine.make_plugin_processor("sidus", path)
     names = [synth.get_parameter_name(i) for i in range(synth.get_plugin_parameter_size())]
     engine.load_graph([(synth, [])])
     engine.render(1.0)

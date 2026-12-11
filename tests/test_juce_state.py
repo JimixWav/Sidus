@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from nebula.adapters import juce_state
+from sidus.adapters import juce_state
 
 
 @pytest.mark.parametrize("size", [0, 1, 2, 3, 4, 5, 1000, 1001, 1002])

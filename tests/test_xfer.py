@@ -1,7 +1,7 @@
 import pytest
 
-from nebula.adapters import xfer
-from nebula.adapters.xfer import Container, XferError
+from sidus.adapters import xfer
+from sidus.adapters.xfer import Container, XferError
 
 SAMPLE = Container({"presetName": "Été", "product": "Serum2"}, {"Env0": {"plainParams": {"a": 0.5}}, "blob": b"\x00" * 5000})
 

@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from nebula import measure
+from sidus import measure
 
 RATE = 44100
 

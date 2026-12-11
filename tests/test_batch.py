@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 import soundfile
 
-from nebula import batch, index, measure
-from nebula.adapters.base import RenderProtocol, RenderResult
-from nebula.adapters.serum2 import Serum2Adapter
+from sidus import batch, index, measure
+from sidus.adapters.base import RenderProtocol, RenderResult
+from sidus.adapters.serum2 import Serum2Adapter
 
 from test_index import make_preset
 
@@ -49,7 +49,7 @@ def lib(tmp_path):
     (root / "Pack").mkdir(parents=True)
     for name in "ABCD":
         (root / "Pack" / f"{name}.SerumPreset").write_bytes(make_preset(name))
-    db = batch.connect(tmp_path / "nebula.db")
+    db = batch.connect(tmp_path / "sidus.db")
     synth = FakeSynth(root)
     index.update(db, synth)
     out = tmp_path / "renders"

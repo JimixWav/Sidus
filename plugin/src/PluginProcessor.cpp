@@ -3,12 +3,12 @@
 #include "Log.h"
 #include "PluginEditor.h"
 
-namespace nebula
+namespace sidus
 {
 
-NebulaProcessor::NebulaProcessor()
+SidusProcessor::SidusProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      paths { juce::File (NEBULA_HOME) },
+      paths { juce::File (SIDUS_HOME) },
       library (paths.database())
 {
     auto parameter = std::make_unique<juce::AudioParameterFloat> (
@@ -23,21 +23,21 @@ NebulaProcessor::NebulaProcessor()
     log ("instance created, home " + paths.home.getFullPathName());
 }
 
-NebulaProcessor::~NebulaProcessor()
+SidusProcessor::~SidusProcessor()
 {
     stopTimer();
     loader.removeAllJobs (true, 2000);
     log ("instance deleted");
 }
 
-void NebulaProcessor::setVolumeDb (float db)
+void SidusProcessor::setVolumeDb (float db)
 {
     volume->beginChangeGesture();
     *volume = juce::jlimit (-48.0f, 12.0f, db);
     volume->endChangeGesture();
 }
 
-bool NebulaProcessor::preview (int presetId)
+bool SidusProcessor::preview (int presetId)
 {
     const auto info = library.find (presetId);
 
@@ -77,20 +77,20 @@ bool NebulaProcessor::preview (int presetId)
     return true;
 }
 
-void NebulaProcessor::prepareToPlay (double sampleRate, int)
+void SidusProcessor::prepareToPlay (double sampleRate, int)
 {
     player.setSampleRate (sampleRate);
     gain.reset (sampleRate, 0.02);
     gain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (volume->get()));
 }
 
-bool NebulaProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+bool SidusProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto out = layouts.getMainOutputChannelSet();
     return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
-void NebulaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void SidusProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     midi.clear();
@@ -117,34 +117,34 @@ void NebulaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     }
 }
 
-juce::AudioProcessorEditor* NebulaProcessor::createEditor()
+juce::AudioProcessorEditor* SidusProcessor::createEditor()
 {
-    return new NebulaEditor (*this);
+    return new SidusEditor (*this);
 }
 
-void NebulaProcessor::getStateInformation (juce::MemoryBlock& destData)
+void SidusProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    juce::ValueTree state ("NebulaPlus");
+    juce::ValueTree state ("Sidus");
     state.setProperty ("volume", volume->get(), nullptr);
     state.setProperty ("ui", getUiState(), nullptr);
     juce::MemoryOutputStream out (destData, false);
     state.writeToStream (out);
 }
 
-void NebulaProcessor::setStateInformation (const void* data, int sizeInBytes)
+void SidusProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     const auto state = juce::ValueTree::readFromData (data, (size_t) sizeInBytes);
 
-    if (! state.hasType ("NebulaPlus"))
+    if (! state.hasType ("Sidus"))
         return;
 
     *volume = (float) state.getProperty ("volume", 0.0f);
     setUiState (state.getProperty ("ui", "").toString());
 }
 
-} // namespace nebula
+} // namespace sidus
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new nebula::NebulaProcessor();
+    return new sidus::SidusProcessor();
 }

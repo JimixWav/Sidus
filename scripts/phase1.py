@@ -13,9 +13,9 @@ from pathlib import Path
 
 from phase0 import snapshot
 
-from nebula import config, index
-from nebula.adapters.serum2 import SERUM1_PACK, Serum2Adapter
-from nebula.categories import TYPES
+from sidus import config, index
+from sidus.adapters.serum2 import SERUM1_PACK, Serum2Adapter
+from sidus.categories import TYPES
 
 REPORT = config.data_dir() / "reports" / "phase1.html"
 
@@ -107,7 +107,7 @@ def page(rows: list[dict], summary: index.Summary, checks: dict, disagreements: 
     statuses = Counter((r["status"], r["status_reason"]) for r in rows)
     checks_html = "".join(f"<li class={'good' if v else 'bad'}>{'OK' if v else 'Échec'} : {esc(k)}</li>" for k, v in checks.items())
     return f"""<!DOCTYPE html>
-<html lang="fr"><meta charset="utf-8"><title>Nebula+ phase 1</title>
+<html lang="fr"><meta charset="utf-8"><title>Sidus phase 1</title>
 <meta name="viewport" content="width=device-width">
 <style>
 :root {{ color-scheme: light dark; --line: light-dark(#d5d5da, #3b3b42); }}
@@ -132,7 +132,7 @@ th, td {{ padding: .35rem .8rem .35rem 0; border-bottom: 1px solid var(--line); 
 {table(["Dossier", "Presets"], [[k, ", ".join(v)] for k, v in sorted(untyped.items(), key=lambda x: -len(x[1]))])}
 <h2>Comparaison avec Serum</h2>
 <p>Serum range lui-même {compared} de ces presets. Mes règles donnent le même type pour {compared - len(disagreements)} d'entre eux. Les écarts :</p>
-{table(["Preset", "Dossier", "Serum", "Nebula+"], [[r["name"], place(r), s, r["category"] or "sans type"] for r, s in disagreements])}
+{table(["Preset", "Dossier", "Serum", "Sidus"], [[r["name"], place(r), s, r["category"] or "sans type"] for r, s in disagreements])}
 <h2>Fichiers écartés ({len(summary.ignored)})</h2>
 {table(["Fichier", "Raison"], [[p.name, reason] for p, reason in summary.ignored])}
 </html>"""

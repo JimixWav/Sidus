@@ -3,7 +3,7 @@
 #include "Log.h"
 #include "NativeDrag.h"
 
-namespace nebula
+namespace sidus
 {
 
 namespace
@@ -37,7 +37,7 @@ int presetArgument (const juce::Array<juce::var>& args)
 }
 } // namespace
 
-NebulaEditor::NebulaEditor (NebulaProcessor& p)
+SidusEditor::SidusEditor (SidusProcessor& p)
     : AudioProcessorEditor (p), owner (p), web (options())
 {
     addAndMakeVisible (web);
@@ -48,17 +48,17 @@ NebulaEditor::NebulaEditor (NebulaProcessor& p)
     log ("window opened");
 }
 
-NebulaEditor::~NebulaEditor()
+SidusEditor::~SidusEditor()
 {
     log ("window closed");
 }
 
-void NebulaEditor::resized()
+void SidusEditor::resized()
 {
     web.setBounds (getLocalBounds());
 }
 
-juce::var NebulaEditor::describe (int presetId) const
+juce::var SidusEditor::describe (int presetId) const
 {
     const auto info = owner.library.find (presetId);
 
@@ -72,7 +72,7 @@ juce::var NebulaEditor::describe (int presetId) const
                      { "hasRender", owner.paths.render (info->plugin, info->id).existsAsFile() } });
 }
 
-std::optional<juce::WebBrowserComponent::Resource> NebulaEditor::provide (const juce::String& url) const
+std::optional<juce::WebBrowserComponent::Resource> SidusEditor::provide (const juce::String& url) const
 {
     const auto root = owner.paths.ui();
     const auto relative = url.upToFirstOccurrenceOf ("?", false, false).trimCharactersAtStart ("/");
@@ -94,7 +94,7 @@ std::optional<juce::WebBrowserComponent::Resource> NebulaEditor::provide (const 
     return juce::WebBrowserComponent::Resource { std::vector<std::byte> (bytes, bytes + block.getSize()), mimeType (file) };
 }
 
-juce::WebBrowserComponent::Options NebulaEditor::options()
+juce::WebBrowserComponent::Options SidusEditor::options()
 {
     using juce::WebBrowserComponent;
 
@@ -160,4 +160,4 @@ juce::WebBrowserComponent::Options NebulaEditor::options()
         });
 }
 
-} // namespace nebula
+} // namespace sidus

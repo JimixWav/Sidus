@@ -4,10 +4,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from nebula import index
-from nebula.adapters import xfer
-from nebula.adapters.serum2 import Serum2Adapter
-from nebula.adapters.xfer import Container
+from sidus import index
+from sidus.adapters import xfer
+from sidus.adapters.serum2 import Serum2Adapter
+from sidus.adapters.xfer import Container
 
 from test_fxp import make_fxp
 
@@ -33,7 +33,7 @@ def lib(tmp_path):
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(blob)
-    db = index.connect(tmp_path / "data" / "nebula.db")
+    db = index.connect(tmp_path / "data" / "sidus.db")
     adapter = Serum2Adapter(root)
     return SimpleNamespace(
         root=root,

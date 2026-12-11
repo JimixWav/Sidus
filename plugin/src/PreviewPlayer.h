@@ -7,7 +7,7 @@
 #include <atomic>
 #include <memory>
 
-namespace nebula
+namespace sidus
 {
 
 /** A render, already at the sample rate of the host. */
@@ -88,4 +88,4 @@ private:
     std::array<Clip*, retiredSize> retired {};
 };
 
-} // namespace nebula
+} // namespace sidus

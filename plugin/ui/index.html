@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr"><meta charset="utf-8"><title>Nebula+</title>
+<html lang="fr"><meta charset="utf-8"><title>Sidus</title>
 <meta name="viewport" content="width=device-width">
 <style>
 :root { color-scheme: light; --page:#f6f6f6; --surface:#fff; --ink:#191919; --soft:#666; --line:#d9d9d9; --accent:#257de0; --good:#00875a; --bad:#c9372c; }
@@ -22,7 +22,7 @@ input[type=range] { flex: 1; padding: 0; }
 .tile small { display: block; color: var(--soft); overflow-wrap: anywhere; }
 .tile.dragging { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 </style>
-<h1>Nebula+ : essai du plugin</h1>
+<h1>Sidus : essai du plugin</h1>
 <p>Quatre vérifications avant de construire la carte. Chaque résultat est aussi écrit dans <code>data/logs/plugin.log</code>.</p>
 <p id="where" class="bad"></p>
 <main>
@@ -63,17 +63,17 @@ const presets = {};
 function button(text, onclick) { const b = document.createElement("button"); b.textContent = text; b.onclick = onclick; return b; }
 
 async function setUp() {
-  if (!nebula.inPlugin) $("#where").textContent = "Page ouverte hors du plugin : les boutons ne font rien.";
+  if (!sidus.inPlugin) $("#where").textContent = "Page ouverte hors du plugin : les boutons ne font rien.";
   for (const id of TEST_PRESETS) {
-    const p = await nebula.preset(id);
-    if (!p) { $("#where").textContent = `Preset ${id} introuvable dans data/nebula.db.`; continue; }
+    const p = await sidus.preset(id);
+    if (!p) { $("#where").textContent = `Preset ${id} introuvable dans data/sidus.db.`; continue; }
     presets[id] = p;
-    $("#listen").append(button(`Écouter ${p.name}`, async () => { if (!await nebula.play(id)) $("#audio").textContent = `Pas de rendu pour ${p.name}.`; }));
-    $("#reveal").append(button(p.name, () => nebula.reveal(id)));
+    $("#listen").append(button(`Écouter ${p.name}`, async () => { if (!await sidus.play(id)) $("#audio").textContent = `Pas de rendu pour ${p.name}.`; }));
+    $("#reveal").append(button(p.name, () => sidus.reveal(id)));
     $("#tiles").append(tile(p));
   }
-  $("#listen").append(button("Stop", () => nebula.stop()));
-  const status = await nebula.status();
+  $("#listen").append(button("Stop", () => sidus.stop()));
+  const status = await sidus.status();
   $("#volume").value = status.volume;
   showVolume(status.volume);
   setInterval(poll, 250);
@@ -82,7 +82,7 @@ async function setUp() {
 // Status: if the number of blocks stops growing, FL is not running the plug-in (Smart disable?).
 let lastBlocks = -1, stalls = 0;
 async function poll() {
-  const s = await nebula.status();
+  const s = await sidus.status();
   const playing = s.playing ? ` ▶ ${presets[s.playing] ? presets[s.playing].name : s.playing}` : "";
   $("#audio").textContent = `Audio : ${Math.round(s.sampleRate).toLocaleString("fr")} Hz, ${s.blocks.toLocaleString("fr")} blocs traités${playing}`;
   stalls = s.blocks === lastBlocks ? stalls + 1 : 0;
@@ -94,10 +94,10 @@ async function poll() {
 }
 
 function showVolume(db) { $("#volumeText").textContent = `${Number(db) > 0 ? "+" : ""}${Number(db).toFixed(1).replace(".", ",")} dB`; }
-$("#volume").oninput = e => { showVolume(e.target.value); nebula.setVolume(Number(e.target.value)); };
+$("#volume").oninput = e => { showVolume(e.target.value); sidus.setVolume(Number(e.target.value)); };
 
 $("#typing").addEventListener("keydown", e => { $("#typed").textContent = `Touche reçue : « ${e.key === " " ? "espace" : e.key} »`; });
-$("#typing").addEventListener("input", e => { $("#typed").textContent = `Texte : « ${e.target.value} »`; nebula.log(`typed: ${JSON.stringify(e.target.value)}`); });
+$("#typing").addEventListener("input", e => { $("#typed").textContent = `Texte : « ${e.target.value} »`; sidus.log(`typed: ${JSON.stringify(e.target.value)}`); });
 
 // A drag starts natively once the mouse has moved a few pixels with the button down.
 function tile(p) {
@@ -111,7 +111,7 @@ function tile(p) {
     if (!press || press.sent || !(e.buttons & 1) || Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4) return;
     press.sent = true;
     t.classList.add("dragging");
-    const r = await nebula.startDrag(p.id);
+    const r = await sidus.startDrag(p.id);
     $("#dragged").textContent = r.ok ? `Glisser lancé : ${p.name}` : `Glisser impossible : ${r.reason}`;
     $("#dragged").className = "status " + (r.ok ? "ok" : "bad");
   });

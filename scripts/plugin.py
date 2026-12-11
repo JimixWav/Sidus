@@ -1,4 +1,4 @@
-"""Build, test and install the Nebula+ plug-in.
+"""Build, test and install the Sidus plug-in.
 
 Usage: .venv/bin/python scripts/plugin.py build     compile the VST3 and the unit tests (build/plugin/)
        .venv/bin/python scripts/plugin.py test      run the C++ unit tests
@@ -20,9 +20,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "plugin"
 BUILD = ROOT / "build" / "plugin"
-BUNDLE_NAME = "Nebula+.vst3"
-BUILT = BUILD / "NebulaPlus_artefacts" / "Release" / "VST3" / BUNDLE_NAME
-TESTS = BUILD / "NebulaTests_artefacts" / "Release" / "NebulaTests"
+BUNDLE_NAME = "Sidus.vst3"
+BUILT = BUILD / "Sidus_artefacts" / "Release" / "VST3" / BUNDLE_NAME
+TESTS = BUILD / "SidusTests_artefacts" / "Release" / "SidusTests"
 INSTALLED = Path.home() / "Library" / "Audio" / "Plug-Ins" / "VST3" / BUNDLE_NAME
 
 
@@ -41,8 +41,18 @@ def build() -> None:
     bin_dir = Path(sys.executable).parent
     if not (BUILD / "build.ninja").exists():
         _run(bin_dir / "cmake", "-S", SOURCE, "-B", BUILD, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_MAKE_PROGRAM={bin_dir / 'ninja'}")
-    _run(bin_dir / "cmake", "--build", BUILD, "--target", "NebulaPlus_VST3", "NebulaTests")
+    _run(bin_dir / "cmake", "--build", BUILD, "--target", "Sidus_VST3", "SidusTests")
+    # JUCE signs the bundle, then adds Resources/moduleinfo.json, which breaks the seal on a
+    # fresh build. Sign again, ad hoc, once the bundle is complete.
+    _run("codesign", "--force", "--sign", "-", "--timestamp=none", BUILT)
+    check_signature(BUILT)
     print("built:", BUILT)
+
+
+def check_signature(bundle: Path) -> None:
+    result = subprocess.run(["codesign", "--verify", "--strict", bundle], capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit(f"invalid signature on {bundle}: {result.stderr.strip()}")
 
 
 def test() -> None:
@@ -58,6 +68,7 @@ def fl_studio_running() -> bool:
 def install() -> None:
     if not BUILT.is_dir():
         sys.exit("nothing to install: run `scripts/plugin.py build` first")
+    check_signature(BUILT)
     if INSTALLED.exists() and fl_studio_running():
         sys.exit("FL Studio is running: close it first, a loaded plug-in must not be replaced")
     assert INSTALLED.name == BUNDLE_NAME and INSTALLED.parent == Path.home() / "Library/Audio/Plug-Ins/VST3"
@@ -65,6 +76,7 @@ def install() -> None:
     if INSTALLED.exists():
         shutil.rmtree(INSTALLED)
     shutil.copytree(BUILT, INSTALLED, symlinks=True)
+    check_signature(INSTALLED)
     print("installed:", INSTALLED)
 
 

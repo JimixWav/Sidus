@@ -61,7 +61,7 @@ def render_isolated(
     the preset varies from one note to the next."""
     timeout_s = timeout_s or config.load()["safety"]["render_timeout_s"]
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="nebula-render-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="sidus-render-") as tmp:
         job, report = Path(tmp) / "job.json", Path(tmp) / "result.json"
         job.write_text(
             json.dumps(
@@ -75,7 +75,7 @@ def render_isolated(
             )
         )
         started = time.perf_counter()
-        code, stderr = run_isolated([sys.executable, "-m", "nebula.render_worker", str(job)], timeout_s)
+        code, stderr = run_isolated([sys.executable, "-m", "sidus.render_worker", str(job)], timeout_s)
         seconds = time.perf_counter() - started
         if code is None:
             return RenderResult(False, seconds, f"timeout after {timeout_s} s")

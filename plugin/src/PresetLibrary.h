@@ -4,7 +4,7 @@
 
 #include <optional>
 
-namespace nebula
+namespace sidus
 {
 
 /** Where the project keeps its files. Compiled in for now (phase 7 makes it a setting). */
@@ -13,7 +13,7 @@ struct Paths
     juce::File home;
 
     juce::File data() const { return home.getChildFile ("data"); }
-    juce::File database() const { return data().getChildFile ("nebula.db"); }
+    juce::File database() const { return data().getChildFile ("sidus.db"); }
     juce::File ui() const { return home.getChildFile ("plugin").getChildFile ("ui"); }
     juce::File logs() const { return data().getChildFile ("logs"); }
     juce::File render (const juce::String& plugin, int presetId) const
@@ -30,7 +30,7 @@ struct PresetInfo
     juce::String path;
 };
 
-/** Read-only access to data/nebula.db. Opened for each query: the Python chain may rewrite
+/** Read-only access to data/sidus.db. Opened for each query: the Python chain may rewrite
     the file at any time, and a query is rare (a click). */
 class PresetLibrary
 {
@@ -43,4 +43,4 @@ private:
     juce::File file;
 };
 
-} // namespace nebula
+} // namespace sidus

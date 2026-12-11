@@ -3,12 +3,12 @@
 #import <Cocoa/Cocoa.h>
 
 // The class name is global to the whole host process: keep it specific to this plug-in.
-@interface NebulaPlusFileDragSource_1 : NSObject <NSDraggingSource>
+@interface SidusFileDragSource_1 : NSObject <NSDraggingSource>
 @property (nonatomic, retain) NSView* pressedView;  // the web view, which saw the mouse go down
 @property (nonatomic) NSPoint pressedAt;           // in window coordinates
 @end
 
-@implementation NebulaPlusFileDragSource_1
+@implementation SidusFileDragSource_1
 
 - (NSDragOperation) draggingSession: (NSDraggingSession*) session
     sourceOperationMaskForDraggingContext: (NSDraggingContext) context
@@ -47,7 +47,7 @@
 
 @end
 
-namespace nebula
+namespace sidus
 {
 
 bool startFileDrag (juce::Component& source, const juce::File& file, juce::String& reason)
@@ -91,7 +91,7 @@ bool startFileDrag (juce::Component& source, const juce::File& file, juce::Strin
                                  clickCount: 1
                                    pressure: 1.0f];
 
-    static NebulaPlusFileDragSource_1* dragSource = [[NebulaPlusFileDragSource_1 alloc] init];  // lives as long as the plug-in
+    static SidusFileDragSource_1* dragSource = [[SidusFileDragSource_1 alloc] init];  // lives as long as the plug-in
     NSView* content = [window contentView];
     dragSource.pressedView = [content hitTest: [[content superview] convertPoint: location fromView: nil]];
     dragSource.pressedAt = location;
@@ -124,4 +124,4 @@ bool startFileDrag (juce::Component& source, const juce::File& file, juce::Strin
     }
 }
 
-} // namespace nebula
+} // namespace sidus

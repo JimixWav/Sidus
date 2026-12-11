@@ -3,10 +3,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from nebula import config
-from nebula.adapters import serum2, xfer
-from nebula.adapters.base import RenderProtocol
-from nebula.adapters.xfer import Container
+from sidus import config
+from sidus.adapters import serum2, xfer
+from sidus.adapters.base import RenderProtocol
+from sidus.adapters.xfer import Container
 
 PROCESSOR = Container({"component": "processor", "version": 11.0}, {"component": "processor", "Env0": {}, "LFO0": {}, "version": 11.0})
 CONTROLLER = Container(

@@ -89,7 +89,7 @@ Validation à l'oreille : l'utilisateur a comparé les 5 presets jugés avec FL 
 
 ## 2026-12-11, phase 1 : index Serum 2
 
-Commandes : `.venv/bin/python -m nebula.index` (mise à jour, `--full` pour tout relire) et
+Commandes : `.venv/bin/python -m sidus.index` (mise à jour, `--full` pour tout relire) et
 `.venv/bin/python scripts/phase1.py` (index complet, contrôles et `data/reports/phase1.html`).
 
 ### Résultat
@@ -175,7 +175,7 @@ Après intégration, les 17 rendus de référence (phase 0 et Serum 1) sont iden
 
 ## 2026-12-11, phase 2 : rendu de la bibliothèque
 
-Commandes : `.venv/bin/python -m nebula.batch` (rend ce qui manque ou a changé ; `--retry-failed`,
+Commandes : `.venv/bin/python -m sidus.batch` (rend ce qui manque ou a changé ; `--retry-failed`,
 `--verify N`) et `.venv/bin/python scripts/phase2.py sample|fifty|full` (contrôles et rapports).
 
 ### Résultat
@@ -241,7 +241,7 @@ Commandes : `.venv/bin/python -m nebula.batch` (rend ce qui manque ou a changé 
 
 ## 2026-12-11, phase 3 : la carte
 
-Commandes : `.venv/bin/python -m nebula.analyze` (empreintes des rendus nouveaux ou modifiés, puis voisins, carte
+Commandes : `.venv/bin/python -m sidus.analyze` (empreintes des rendus nouveaux ou modifiés, puis voisins, carte
 et types devinés ; `--full` ; `--search "dark drone"`), `.venv/bin/python scripts/phase3.py types` (mesures) et
 `.venv/bin/python scripts/phase3.py map` (page `data/reports/map.html`).
 
@@ -264,7 +264,7 @@ et types devinés ; `--full` ; `--search "dark drone"`), `.venv/bin/python scrip
 - `data/embeddings/serum2.npy` contient l'identifiant du preset, l'origine (rendu + révision du modèle) et l'empreinte
   côte à côte, dans un seul fichier remplacé d'un bloc.
 - Tables `sounds` (descripteurs et position), `neighbours` (20 par preset) et `guesses`. La vue `preset_types` donne le
-  type à utiliser, deviné ou non. `nebula.index --full` n'y touche pas.
+  type à utiliser, deviné ou non. `sidus.index --full` n'y touche pas.
 - Le modèle est lu dans `data/models/`, réseau coupé (`HF_HUB_OFFLINE`).
 
 ### Types devinés
@@ -343,3 +343,28 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
 ### Défaut trouvé par les tests
 - « Stop » juste après un clic n'annulait pas le son en cours de chargement : il partait quand même.
   Corrigé (`PreviewPlayer::stop` annule aussi le son en attente), test « play then stop » ajouté.
+
+### Essai dans FL Studio de l'étape 4a (2026-12-11)
+- Verdict de l'utilisateur : « Tout fonctionne ». Étapes jouées : scan des plugins, canal du plugin, écoute de deux
+  rendus par le mixeur avec le volume, saisie au clavier, glisser vers Serum, Finder, volume gardé à la réouverture.
+- Preuves dans `data/logs/plugin.log` :
+  - le scan « Verify plugins » de FL crée deux instances et ouvre puis ferme leur fenêtre (22:57:39 et 22:58:22) ;
+  - « reese bass » arrive lettre par lettre, espaces et effacements compris : la vue web reçoit le clavier ;
+  - deux glisser-déposer, `808 - Diesel` et `PD ArticWind [CFA]`, une fois chacun, tous deux
+    « started from the window's event » : l'événement souris de la fenêtre suffit, celui qu'on fabrique au besoin n'a
+    pas servi. Le `.fxp` n'apparaît qu'une fois : le dépôt sur Serum 2 n'est pas prouvé par le journal.
+- Conséquence : l'essai 5a est réussi, un preset glissé depuis le plugin se charge dans Serum.
+
+### Renommage en Sidus (2026-12-11, demandé par l'utilisateur)
+- Le projet s'appelle Sidus. Paquet Python `sidus` (avant `nebula`), commandes `.venv/bin/python -m sidus.index`,
+  `sidus.batch`, `sidus.analyze`, base `data/sidus.db` (fichier renommé, contenu identique), plugin `Sidus.vst3`.
+- Codes VST3 changés (fabricant `Sids`, plugin `Smap`) : FL voit un nouveau plugin. Un projet qui contient l'ancien
+  canal Nebula+ ne le retrouve plus ; seul le projet d'essai est concerné.
+- Inchangés : le dossier du projet `nebula-plus` (le `.venv` et les autres sessions en dépendent), la clé
+  `nebula-map-votes` des votes de la phase 3 dans le navigateur, les rapports déjà produits dans `data/reports/`.
+
+### Signature du bundle
+- JUCE signe le VST3, puis y ajoute `Contents/Resources/moduleinfo.json` : sur une compilation partie de zéro, le sceau
+  est cassé (`codesign --verify --strict` : « a sealed resource is missing or invalid », « file added: …moduleinfo.json »).
+  Le premier bundle installé n'était valide que parce qu'il venait d'une recompilation, où le fichier existait déjà.
+  `scripts/plugin.py build` signe donc à nouveau (ad hoc) une fois le bundle complet, et `install` vérifie la signature.

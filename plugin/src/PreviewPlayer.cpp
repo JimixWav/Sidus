@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-namespace nebula
+namespace sidus
 {
 
 std::atomic<int> Clip::alive { 0 };
@@ -217,4 +217,4 @@ void PreviewPlayer::mix (Voice& voice, juce::AudioBuffer<float>& buffer, int sta
         retire (voice);
 }
 
-} // namespace nebula
+} // namespace sidus

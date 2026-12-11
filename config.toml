@@ -1,4 +1,4 @@
-# Nebula+ settings. Paths confirmed on 2026-12-11 (phase 0).
+# Sidus settings. Paths confirmed on 2026-12-11 (phase 0).
 
 [paths]
 data = "data"
@@ -39,13 +39,13 @@ velocity = 100
 hold_s = 2.0
 release_s = 4.0
 
-# Rendering the whole library (nebula.batch)
+# Rendering the whole library (sidus.batch)
 [batch]
 workers = 8           # no gain above 8 on an M1 Pro (8 performance cores)
 target_lufs = -18.0
 ceiling_dbfs = -1.0   # peaks win over the loudness target
 
-# Comparing the sounds (nebula.analyze)
+# Comparing the sounds (sidus.analyze)
 [analysis]
 model = "models/larger_clap_music_and_speech"  # under data/, from Hugging Face laion/
 model_revision = "195c3a3e"                    # changing it sends every render through the model again

@@ -5,8 +5,8 @@ import time
 import numpy as np
 import pytest
 
-from nebula import measure, render
-from nebula.adapters.base import RenderProtocol
+from sidus import measure, render
+from sidus.adapters.base import RenderProtocol
 
 
 def test_sandbox_blocks_writes_only_in_protected_folders(tmp_path):

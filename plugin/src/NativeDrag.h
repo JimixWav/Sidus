@@ -2,7 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
-namespace nebula
+namespace sidus
 {
 
 /** Starts dragging this file out of the plug-in window, as if it came from the Finder.
@@ -11,4 +11,4 @@ namespace nebula
     still be down. Returns false, and explains why in `reason`, when no drag could start. */
 bool startFileDrag (juce::Component& source, const juce::File& file, juce::String& reason);
 
-} // namespace nebula
+} // namespace sidus

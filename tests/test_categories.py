@@ -1,6 +1,6 @@
 import pytest
 
-from nebula.categories import TYPES, Category, classify
+from sidus.categories import TYPES, Category, classify
 
 
 @pytest.mark.parametrize(
@@ -77,6 +77,6 @@ def test_the_inner_title_is_only_a_last_resort():
 
 
 def test_every_rule_gives_a_known_type():
-    from nebula import categories
+    from sidus import categories
 
     assert {*categories._WORD_TYPE.values(), *categories._CODE_TYPE.values()} <= set(TYPES)

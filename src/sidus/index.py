@@ -1,6 +1,6 @@
-"""Keep the `presets` table of data/nebula.db in step with the preset library.
+"""Keep the `presets` table of data/sidus.db in step with the preset library.
 
-Usage: .venv/bin/python -m nebula.index [--full]
+Usage: .venv/bin/python -m sidus.index [--full]
 
 Preset files are only ever read. A preset whose modification time has not changed is
 skipped, so a second run is nearly free. `--full` reads everything again, which is
@@ -57,7 +57,7 @@ class Summary:
 
 
 def db_path() -> Path:
-    return config.data_dir() / "nebula.db"
+    return config.data_dir() / "sidus.db"
 
 
 def connect(path: Path | None = None) -> sqlite3.Connection:

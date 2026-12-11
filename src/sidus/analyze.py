@@ -1,7 +1,7 @@
 """Compare the rendered presets by sound: embeddings, neighbours, 2D map and guessed types.
 
-Usage: .venv/bin/python -m nebula.analyze [--full]
-       .venv/bin/python -m nebula.analyze --search "dark growling bass" [--count N]
+Usage: .venv/bin/python -m sidus.analyze [--full]
+       .venv/bin/python -m sidus.analyze --search "dark growling bass" [--count N]
 
 Only new or modified renders go through the model, and they are saved as they come: run
 the same command again after an interruption. The map, the neighbours and the guesses
@@ -208,7 +208,7 @@ def embed(db: sqlite3.Connection, plugin: str, model, renders: Path, file: Path,
                     heard[i] = job.result()
                 except (OSError, soundfile.SoundFileError) as exc:
                     unreadable.add(i)
-                    log(f"left out, run nebula.batch again: {exc}")
+                    log(f"left out, run sidus.batch again: {exc}")
             if not heard:
                 continue
             vectors = model().audio([audio for audio, _ in heard.values()])
@@ -238,7 +238,7 @@ def run(db: sqlite3.Connection, plugin: str, model, renders: Path, file: Path, s
     started = time.perf_counter()
     stored, summary = embed(db, plugin, model, renders, file, settings, full=full, log=log)
     if len(stored.ids) < 4:
-        raise RuntimeError(f"a map needs a few sounds, found {len(stored.ids)}: run nebula.batch first")
+        raise RuntimeError(f"a map needs a few sounds, found {len(stored.ids)}: run sidus.batch first")
     ids = stored.ids.tolist()
     table = similarities(stored.vectors)
     near = closest(table, min(settings.neighbours, len(ids) - 1))

@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from nebula import config, render
-from nebula.adapters.base import RenderProtocol, RenderResult
-from nebula.adapters.serum2 import Serum2Adapter
+from sidus import config, render
+from sidus.adapters.base import RenderProtocol, RenderResult
+from sidus.adapters.serum2 import Serum2Adapter
 
 SAMPLES = config.data_dir() / "sample" / "serum2"
 CURRENT = SAMPLES / "RKU_BT6_bass_lead_reese_sawz.fxp"

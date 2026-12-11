@@ -1,4 +1,4 @@
-"""Phase 3: measure the type guesses, then build the map page. Run nebula.analyze first.
+"""Phase 3: measure the type guesses, then build the map page. Run sidus.analyze first.
 
 Usage: .venv/bin/python scripts/phase3.py types   how often each way of guessing a type is right
        .venv/bin/python scripts/phase3.py map     data/reports/map.html
@@ -16,8 +16,8 @@ import numpy as np
 
 from phase2 import french
 
-from nebula import analyze, clap, config
-from nebula.adapters.serum2 import Serum2Adapter
+from sidus import analyze, clap, config
+from sidus.adapters.serum2 import Serum2Adapter
 
 PLUGIN = Serum2Adapter.name
 REPORTS = config.data_dir() / "reports"

@@ -4,7 +4,7 @@
 
 #include <juce_core/juce_core.h>
 
-namespace nebula
+namespace sidus
 {
 
 /** One line in data/logs/plugin.log, shared by every instance of the plug-in. What happens
@@ -13,11 +13,11 @@ inline void log (const juce::String& message)
 {
     struct Shared
     {
-        juce::FileLogger logger { Paths { juce::File (NEBULA_HOME) }.logs().getChildFile ("plugin.log"),
-                                  "Nebula+ plug-in loaded", 512 * 1024 };
+        juce::FileLogger logger { Paths { juce::File (SIDUS_HOME) }.logs().getChildFile ("plugin.log"),
+                                  "Sidus plug-in loaded", 512 * 1024 };
     };
     static Shared shared;
     shared.logger.logMessage (juce::Time::getCurrentTime().toString (false, true, true, true) + "  " + message);
 }
 
-} // namespace nebula
+} // namespace sidus

@@ -16,9 +16,9 @@ from pathlib import Path
 import numpy as np
 import soundfile
 
-from nebula import config, measure
-from nebula.adapters.base import RenderProtocol
-from nebula.render import render_isolated
+from sidus import config, measure
+from sidus.adapters.base import RenderProtocol
+from sidus.render import render_isolated
 
 TAKES = 4
 SAMPLE = config.data_dir() / "sample" / "serum2"
@@ -145,7 +145,7 @@ def page(rows: list[dict], players: dict[str, str], distance: dict, checks: dict
     )
     checks_html = "".join(f"<li class={'good' if v else 'bad'}>{'OK' if v else 'Échec'} : {esc(k)}</li>" for k, v in checks.items())
     return f"""<!DOCTYPE html>
-<html lang="fr"><meta charset="utf-8"><title>Nebula+ phase 0</title>
+<html lang="fr"><meta charset="utf-8"><title>Sidus phase 0</title>
 <meta name="viewport" content="width=device-width">
 <style>
 :root {{ color-scheme: light dark; --line: light-dark(#d5d5da, #3b3b42); --soft: light-dark(#5f6068, #a5a6ae); }}

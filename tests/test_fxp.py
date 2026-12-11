@@ -3,8 +3,8 @@ import zlib
 
 import pytest
 
-from nebula.adapters import fxp
-from nebula.adapters.base import NotAPreset
+from sidus.adapters import fxp
+from sidus.adapters.base import NotAPreset
 
 
 def make_fxp(title=b"BA - Test", author=b"me", description=b"", plugin=fxp.SERUM_ID) -> bytes:

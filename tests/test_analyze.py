@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 import soundfile
 
-from nebula import analyze, index
-from nebula.adapters.serum2 import Serum2Adapter
+from sidus import analyze, index
+from sidus.adapters.serum2 import Serum2Adapter
 
 from test_index import make_preset
 
@@ -54,7 +54,7 @@ def lib(tmp_path, monkeypatch):
     renders.mkdir()
     for name in SOUNDS:
         (root / "Pack" / f"{name}.SerumPreset").write_bytes(make_preset(name))
-    db = analyze.connect(tmp_path / "nebula.db")
+    db = analyze.connect(tmp_path / "sidus.db")
     synth = Serum2Adapter(root)
     index.update(db, synth)
     ids = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM presets")}

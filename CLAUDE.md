@@ -1,4 +1,4 @@
-# Nebula+ — carte sonore des presets Serum 2 (puis Vital) pour FL Studio
+# Sidus — carte sonore des presets Serum 2 (puis Vital) pour FL Studio
 
 ## Le projet en une phrase
 Un plugin VST3 macOS, ouvert dans FL Studio, qui place les presets de synthés tiers sur une carte 2D
@@ -15,7 +15,7 @@ instruments natifs), avec pré-écoute et envoi vers FL Studio.
 1. Les dossiers de presets et de plugins d'origine sont en LECTURE SEULE : ne jamais y écrire,
    renommer ou déplacer quoi que ce soit. Tout ce qui est généré va dans ./data/.
    Seule exception, accordée par l'utilisateur le 2026-12-11 : installer notre propre plugin dans
-   ~/Library/Audio/Plug-Ins/VST3/Nebula+.vst3, et rien d'autre dans ce dossier.
+   ~/Library/Audio/Plug-Ins/VST3/Sidus.vst3, et rien d'autre dans ce dossier.
 2. data/ est dans .gitignore : ne jamais committer de presets, de rendus audio, d'embeddings
    ni la base SQLite (ce sont des contenus sous licence).
 3. Ne jamais copier le code d'un dépôt tiers sans avoir vérifié sa licence. Sinon, s'en inspirer
@@ -39,7 +39,7 @@ instruments natifs), avec pré-écoute et envoi vers FL Studio.
 - Lecture des .SerumPreset : en-tête XferJson + CBOR compressé en zstd (voir RESEARCH.md),
   avec les libs `zstandard` et `cbor2`.
 - Analyse : modèle CLAP (de préférence via `transformers`), umap-learn, scikit-learn, numpy.
-- Stockage : SQLite (data/nebula.db). Réglages et chemins : config.toml.
+- Stockage : SQLite (data/sidus.db). Réglages et chemins : config.toml.
 - Plugin : VST3 arm64 en C++17 avec JUCE 9 (sous AGPLv3), dans plugin/. Son interface est une page
   web (plugin/ui/) affichée par le plugin. Compilé avec CMake et Ninja installés dans .venv/, et les
   outils en ligne de commande d'Apple (pas de Xcode). JUCE est téléchargé dans third_party/, ignoré
@@ -54,12 +54,12 @@ instruments natifs), avec pré-écoute et envoi vers FL Studio.
   ~/Library/Application Support/vital/Vital.config)
 - Presets FL Studio : ~/Documents/Image-Line/FL Studio/Presets/Plugin presets/Generators/
 - Modèles .fst enregistrés par l'utilisateur dans FL : ./fl_templates/
-- Notre plugin, une fois installé : ~/Library/Audio/Plug-Ins/VST3/Nebula+.vst3 (FL n'accepte les VST3
+- Notre plugin, une fois installé : ~/Library/Audio/Plug-Ins/VST3/Sidus.vst3 (FL n'accepte les VST3
   que dans les dossiers standard)
 
 ## Structure du code
 ```
-src/nebula/
+src/sidus/
   adapters/base.py     interface commune
   adapters/serum2.py
   adapters/vital.py    (phase 6)
@@ -70,7 +70,7 @@ src/nebula/
   refresh.py           chaîne complète lancée par le plugin
 plugin/                plugin VST3 (C++, JUCE) : CMakeLists.txt, src/, ui/, tests/
 tests/
-data/                  ignoré par git : sample/, renders/, reports/, nebula.db
+data/                  ignoré par git : sample/, renders/, reports/, sidus.db
 third_party/           ignoré par git : JUCE
 config.toml
 NOTES.md               journal des découvertes

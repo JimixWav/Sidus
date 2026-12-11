@@ -21,8 +21,8 @@ import soundfile
 
 from phase0 import snapshot
 
-from nebula import batch, config, index
-from nebula.adapters.serum2 import Serum2Adapter
+from sidus import batch, config, index
+from sidus.adapters.serum2 import Serum2Adapter
 
 DATA = config.data_dir()
 GOAL = 0.97
@@ -183,7 +183,7 @@ def page(stage: str, rows: list[dict], checks: dict, differences: list[dict], su
     checks_html = "".join(f"<li class={'good' if v else 'bad'}>{'OK' if v else 'Échec'} : {esc(k)}</li>" for k, v in checks.items())
     title = {"sample": "échantillon", "fifty": "50 presets variés", "full": "bibliothèque complète"}[stage]
     return f"""<!DOCTYPE html>
-<html lang="fr"><meta charset="utf-8"><title>Nebula+ phase 2, {title}</title>
+<html lang="fr"><meta charset="utf-8"><title>Sidus phase 2, {title}</title>
 <meta name="viewport" content="width=device-width">
 <style>
 :root {{ color-scheme: light dark; --line: light-dark(#d5d5da, #3b3b42); --soft: light-dark(#5f6068, #a5a6ae); }}

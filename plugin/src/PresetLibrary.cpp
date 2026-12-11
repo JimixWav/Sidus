@@ -2,7 +2,7 @@
 
 #include <sqlite3.h>
 
-namespace nebula
+namespace sidus
 {
 
 std::optional<PresetInfo> PresetLibrary::find (int presetId) const
@@ -43,4 +43,4 @@ std::optional<PresetInfo> PresetLibrary::find (int presetId) const
     return result;
 }
 
-} // namespace nebula
+} // namespace sidus

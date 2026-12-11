@@ -1,4 +1,4 @@
-# PLAN — Nebula+
+# PLAN — Sidus
 
 Ordre : Serum 2 de bout en bout (phases 0 à 5), puis Vital (phase 6), puis le partage (phase 7).
 Chaque phase se termine quand tous ses critères « Terminée quand » sont remplis.
@@ -105,14 +105,14 @@ reprise de la carte de la phase 3. Tout est précalculé : la fenêtre s'ouvre e
     - filtres synthé / type / pack / favoris ; recherche par nom, pack ou tag ; favoris ;
     - glisser un preset vers Serum, « Afficher dans le Finder » ;
     - rien ne joue pendant un export de FL.
-4c. Rafraîchir : le plugin lance `nebula.refresh` (index, rendu, analyse, export de la carte) dans un
+4c. Rafraîchir : le plugin lance `sidus.refresh` (index, rendu, analyse, export de la carte) dans un
     processus séparé, en priorité basse et avec 4 rendus en parallèle. Progression visible, un seul
     rafraîchissement à la fois, reprise après interruption, il continue si FL est fermé. Confirmation
     demandée si la durée estimée dépasse 10 minutes.
     Carte figée : les points existants ne bougent plus, un nouveau preset se place parmi ses 10 sons les
     plus proches (mesure dans NOTES.md). Bouton séparé « Réorganiser la carte » : recalcul complet, en
     partant des positions actuelles.
-4d. Installation dans `~/Library/Audio/Plug-Ins/VST3/Nebula+.vst3` : seule écriture autorisée hors de
+4d. Installation dans `~/Library/Audio/Plug-Ins/VST3/Sidus.vst3` : seule écriture autorisée hors de
     data/, accordée par l'utilisateur le 2026-12-11. FL doit être fermé pour remplacer le plugin.
 
 Reportés : la recherche texte CLAP (elle ne doit pas ralentir l'ouverture du plugin), l'épingle
@@ -124,7 +124,7 @@ rafraîchissement avec de nouveaux presets compris, et a listé ce qui manque.
 ---
 
 ## Phase 5 — Envoi vers FL Studio
-5a. Glisser un preset depuis le plugin sur la fenêtre de Serum ouverte dans FL : testé en phase 4 (4a).
+5a. Glisser un preset depuis le plugin sur la fenêtre de Serum ouverte dans FL : fonctionne (essai 4a, 2026-12-11).
 5b. Génération de .fst :
     1. Analyser les modèles de fl_templates/ (même format d'événements que les .flp, voir
        PyFLP) et repérer le bloc d'état du plugin.
@@ -132,9 +132,9 @@ rafraîchissement avec de nouveaux presets compris, et a listé ce qui manque.
     3. Générer des .fst pour 3 presets → l'utilisateur les glisse dans le Channel Rack.
     4. Si ça marche : le plugin génère le .fst à la demande et on le glisse depuis la carte sur le
        Channel Rack, ce qui crée un vrai canal Serum. Option d'export en lot dans un sous-dossier
-       « Nebula+ » des Plugin presets de FL, seulement après accord explicite.
+       « Sidus » des Plugin presets de FL, seulement après accord explicite.
 5c. En option, à décider après 5b : héberger Serum 1 et 2 dans le plugin pour charger le preset au clic.
-    Inconvénient : les projets FL dépendraient alors de Nebula+.
+    Inconvénient : les projets FL dépendraient alors de Sidus.
 
 **Terminée quand :** glisser un preset depuis le plugin crée dans FL un canal Serum 2 avec le bon son.
 
@@ -173,7 +173,8 @@ AGPLv3 (code publié, compatible avec DawDreamer en GPL-3.0) ou licence Starter.
   par l'utilisateur sur 10 presets au hasard. Basses, pads et percussions forment des zones nettes ; leads, effets et
   accords sont dispersés. Type deviné pour 44 des 71 presets sans type, 27 restent sans type. La recherche par texte
   fonctionne, avec des résultats inégaux
-- Phase 4 : en cours. Nouveau cap le 2026-12-11 : plugin VST3 dans FL Studio (JUCE 9, interface web)
+- Phase 4 : en cours. Nouveau cap le 2026-12-11 : plugin VST3 dans FL Studio (JUCE 9, interface web).
+  4a validée dans FL le 2026-12-11 (son, clavier, glisser vers Serum). Projet renommé Sidus le même jour
 - Phase 5 : à faire
 - Phase 6 : à faire
 - Phase 7 : à faire
