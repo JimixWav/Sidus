@@ -58,7 +58,7 @@ Validation à l'oreille : l'utilisateur a comparé les 5 presets jugés avec FL 
   Reese : `03000000 c425000000000000` (9 668 octets), puis `02000000 5007000000000000` (1 872 octets).
 - `selectedPresetPath` (contrôleur) contient le chemin absolu du preset d'origine.
 
-### `.fxp` de Serum 1 : non résolu
+### `.fxp` de Serum 1 : refusés par Serum 2 (résolu ensuite avec Serum 1, voir plus bas)
 - `CcnK` / `FPCh` / `XfsX`, chunk zlib à l'octet 60 (172 736 octets une fois décompressé pour le Reese).
 - Essayé : fichier entier, chunk, chunk décompressé, enveloppe `VstW`, `load_preset`. L'état de
   Serum 2 ne change jamais. `moduleinfo.json` ne déclare pas de compatibilité avec Serum 1.
@@ -133,3 +133,32 @@ Commandes : `.venv/bin/python -m nebula.index` (mise à jour, `--full` pour tout
   pas été testé pendant cette phase.
 - L'installation a créé `/Library/Audio/Presets/Xfer Records/Serum Presets/`, avec 458 `.fxp` d'usine.
   Ils ne sont pas indexés : le scan ne couvre que le dossier de Serum 2.
+
+## 2026-12-11, Serum 1 pour les `.fxp`
+
+Validation à l'oreille : l'utilisateur a comparé les 6 presets jugés de `data/reports/serum1_fxp.html`
+avec Serum 1 dans FL Studio le 2026-12-11, « ça donne bien ».
+Code : `adapters/serum1.py`. `Serum2Adapter.render` envoie les `.fxp` à Serum 1 et le reste à Serum 2.
+Après intégration, les 17 rendus de référence (phase 0 et Serum 1) sont identiques au bit près.
+
+- Serum 1.368, installé par l'utilisateur : VST3, VST2 et AU, x86_64 + arm64. Chargement sans interface
+  en 0,5 s, aucune fenêtre bloquante, fondamentale mesurée à 131 Hz pour MIDI 48.
+- **Le chunk d'un `.fxp` (octet 60, longueur en u32 BE à l'octet 56) est l'état `IComponent` du VST3 de
+  Serum 1, sans conversion.** Même début `78 01 ed 9d`. Il suffit de l'envelopper dans l'état JUCE ;
+  Serum 1 n'a pas de bloc `IEditController`.
+- Les 621 `.fxp` d'identifiant `XfsX` ont été chargés un par un avec relecture de l'état : aucun refus.
+  Commande : `.venv/bin/python data/work/serum1/names.py` sous `sandbox-exec`.
+- Contenu du chunk : une trame zlib (réglages), une seconde trame zlib (wavetables et bruits embarqués),
+  puis 4 octets non identifiés. Réglages : 172 736 octets, ou 21 524 / 28 232 / 33 872 dans les anciens
+  formats, que Serum 1 convertit au chargement.
+- Noms de fichiers dans les réglages, terminés par NUL : oscillateur A à 15368, B à 15880, bruit à 16392.
+- 4 presets perdent leur fichier de bruit (nom vidé à la relecture) : `PL_Music_box`,
+  `BASS - Space Lazer 1`, `PAD - TRINITY 1`, `KY Shopping at Night`. Pour les deux presets Moonboy, le
+  fichier existe dans `Serum 2 Presets/Noises/`, sans le sous-dossier attendu. Les deux autres sont
+  introuvables sur le disque (`mdfind`). Le rendu aboutit quand même : `read_back.lost_files` les signale.
+- Accordage embarqué (texte AnaMark) : 8 presets, dont 3 réellement désaccordés de -31,8 cents (La 432 Hz) :
+  `BASS - Sublime`, `PLUCK - Night`, `RKU_BT6_bass_lead_reese_sawz`. Serum 1 l'ignore quand l'état est
+  injecté : fondamentale du Reese à 32,73 Hz, contre 32,14 Hz avec l'état Serum 2 enregistré par FL.
+- Même Reese, Serum 1 contre Serum 2 : 1,8 dB de distance spectrale, pour 3,9 dB de variation propre.
+- Environ 1,3 s par preset en processus neuf. Deux processus neufs donnent un audio identique.
+- Taille et date des fichiers des deux bibliothèques, des préférences et des licences : inchangées.

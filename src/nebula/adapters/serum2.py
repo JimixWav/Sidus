@@ -17,8 +17,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .. import config
-from . import fxp, juce_state, xfer
+from . import fxp, xfer
 from .base import PresetInfo, RenderProtocol, RenderResult
+from .vst3_host import StateRejected, Vst3Host
 from .xfer import Container
 
 # Processor keys that only exist when the preset uses the feature, so they are
@@ -30,11 +31,8 @@ FILE_ONLY_KEYS = frozenset({"fileType"})
 PRESET_SUFFIXES = frozenset({".serumpreset", ".fxp"})
 SERUM1_REASON = "Serum 1 preset: Serum 2 cannot load it headless"
 EFFECT_REASON = "Serum 2 FX preset: an effect, not an instrument"
+_HALVES = ("IComponent", "IEditController")  # processor, controller
 _PRESET_LABELS = ("presetName", "presetAuthor", "presetDescription", "presetComment")
-
-
-class StateRejected(RuntimeError):
-    """Serum kept its previous state instead of the requested one."""
 
 
 def metadata(path: Path) -> dict:
@@ -97,37 +95,10 @@ class ReadBack:
     mismatches: dict  # path -> (asked, reported)
 
 
-class Serum2Host:
-    """One Serum 2 instance in a DawDreamer engine.
-
-    Use it only inside a render subprocess: the plugin can crash the interpreter.
-    """
-
+class Serum2Host(Vst3Host):
     def __init__(self, vst3: str, protocol: RenderProtocol, work_dir: Path):
-        import dawdreamer
-
-        self.protocol = protocol
-        self.engine = dawdreamer.RenderEngine(protocol.sample_rate, protocol.block_size)
-        self.engine.set_bpm(protocol.bpm)
-        self.plugin = self.engine.make_plugin_processor("serum2", vst3)
-        self.engine.load_graph([(self.plugin, [])])
-        self._tmp = work_dir  # state files go here; the caller deletes it
-        self._init = self.save()
-        self.processor, self.controller = (xfer.parse(blob) for blob in self._init)
-
-    def save(self) -> tuple[bytes, bytes]:
-        path = self._tmp / "save.state"
-        self.plugin.save_state(str(path))
-        halves = juce_state.read(path.read_bytes())
-        return halves["IComponent"], halves["IEditController"]
-
-    def load(self, processor: bytes, controller: bytes) -> None:
-        path = self._tmp / "load.state"
-        path.write_bytes(juce_state.write(processor, controller))
-        self.plugin.load_state(str(path))
-
-    def apply_init(self) -> None:
-        self.load(*self._init)
+        super().__init__(vst3, protocol, work_dir)
+        self.processor, self.controller = (xfer.parse(self._init[half]) for half in _HALVES)
 
     def apply(
         self, processor: Container, controller: Container, raw: tuple[bytes, bytes] | None = None
@@ -135,7 +106,8 @@ class Serum2Host:
         """Load a state on top of init and prove Serum accepted both halves."""
         self.apply_init()
         self.load(*(raw or (xfer.build(processor), xfer.build(controller))))
-        got_processor, got_controller = (xfer.parse(blob) for blob in self.save())
+        saved = self.save()
+        got_processor, got_controller = (xfer.parse(saved[half]) for half in _HALVES)
 
         name = got_controller.meta.get("presetName", "")
         if name != controller.meta.get("presetName", ""):
@@ -164,15 +136,6 @@ class Serum2Host:
         """Load the exact state FL Studio saved in a .fst channel preset."""
         (processor, raw_processor), (controller, raw_controller) = xfer.find_all(path.read_bytes())
         return self.apply(processor, controller, raw=(raw_processor, raw_controller))
-
-    def render(self):
-        """Warm up, play the protocol note, return float32 audio shaped (frames, channels)."""
-        p = self.protocol
-        self.plugin.clear_midi()
-        self.engine.render(p.warmup_s)
-        self.plugin.add_midi_note(p.note, p.velocity, 0.0, p.hold_s)
-        self.engine.render(p.hold_s + p.release_s)
-        return self.engine.get_audio().T.astype("float32")
 
 
 class Serum2Adapter:
@@ -215,7 +178,10 @@ class Serum2Adapter:
         }
 
     def render(self, path: Path | None, out_path: Path, protocol: RenderProtocol) -> RenderResult:
-        """Render one preset, or the init sound when `path` is None, in a subprocess."""
+        """Render one preset, or the init sound when `path` is None, in a subprocess.
+
+        The library also holds Serum 1 presets, which only Serum 1 can play headless."""
         from ..render import render_isolated
 
-        return render_isolated(self.name, path, out_path, protocol)
+        is_serum1 = path is not None and path.suffix.lower() == ".fxp"
+        return render_isolated("serum1" if is_serum1 else self.name, path, out_path, protocol)

@@ -20,3 +20,7 @@ def test_state_round_trip():
 def test_rejects_foreign_data():
     with pytest.raises(ValueError):
         juce_state.read(b"nope")
+
+
+def test_state_without_a_controller_half():
+    assert juce_state.read(juce_state.write(b"all in one")) == {"IComponent": b"all in one"}

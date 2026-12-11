@@ -4,8 +4,8 @@
     {
       "name": "reports",
       "runtimeExecutable": ".venv/bin/python",
-      "runtimeArgs": ["-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", "data/reports"],
-      "port": 8765
+      "runtimeArgs": ["-m", "http.server", "8791", "--bind", "127.0.0.1", "--directory", "data/reports"],
+      "port": 8791
     }
   ]
 }

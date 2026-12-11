@@ -16,13 +16,16 @@ from .adapters.base import RenderProtocol
 def run(job: dict) -> dict:
     import soundfile
 
-    if job["plugin"] != "serum2":
-        raise ValueError(f"unknown plugin {job['plugin']!r}")
+    from .adapters.serum1 import Serum1Host
     from .adapters.serum2 import Serum2Host
 
+    hosts = {"serum1": Serum1Host, "serum2": Serum2Host}
+    plugin = job["plugin"]
+    if plugin not in hosts:
+        raise ValueError(f"unknown plugin {plugin!r}")
     protocol = RenderProtocol(**job["protocol"])
     t0 = time.perf_counter()
-    host = Serum2Host(config.load()["serum2"]["vst3"], protocol, Path(job["result"]).parent)
+    host = hosts[plugin](config.load()[plugin]["vst3"], protocol, Path(job["result"]).parent)
     t1 = time.perf_counter()
     timings = {"plugin_s": t1 - t0}
     info: dict = {"read_back": None, "timings": timings}

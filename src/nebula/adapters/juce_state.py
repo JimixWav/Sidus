@@ -43,11 +43,12 @@ def read(state: bytes) -> dict[str, bytes]:
     return {tag: decode_base64(body) for tag, body in re.findall(r"<(IComponent|IEditController)>([^<]*)</\1>", xml)}
 
 
-def write(component: bytes, controller: bytes) -> bytes:
+def write(component: bytes, controller: bytes | None = None) -> bytes:
+    """`controller` is None for a synth that keeps everything in its processor half."""
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?> <VST3PluginState>'
         f"<IComponent>{encode_base64(component)}</IComponent>"
-        f"<IEditController>{encode_base64(controller)}</IEditController>"
-        "</VST3PluginState>"
+        + (f"<IEditController>{encode_base64(controller)}</IEditController>" if controller is not None else "")
+        + "</VST3PluginState>"
     ).encode()
     return _MAGIC + struct.pack("<I", len(xml)) + xml + b"\x00"

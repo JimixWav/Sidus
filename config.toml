@@ -10,6 +10,10 @@ au = "/Library/Audio/Plug-Ins/Components/Serum2.component"
 presets = "/Library/Audio/Presets/Xfer Records/Serum 2 Presets/Presets"
 # 2.1.5, VST3 and AU, universal binary (x86_64 + arm64)
 
+[serum1]
+vst3 = "/Library/Audio/Plug-Ins/VST3/Serum.vst3"
+# 1.368, universal binary. Plays the .fxp presets stored in the Serum 2 library.
+
 # Directories the render subprocess may never write to (enforced by sandbox-exec).
 [safety]
 read_only = [

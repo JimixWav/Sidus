@@ -33,3 +33,19 @@ def test_files_of_other_plugins_are_not_presets(blob):
 def test_a_damaged_serum_preset_is_an_error_not_a_foreign_file():
     with pytest.raises(fxp.FxpError):
         fxp.read(make_fxp()[:-10])
+
+
+def test_chunk_is_the_exact_state_between_header_and_end():
+    blob = make_fxp()
+    assert fxp.chunk(blob + b"trailing junk") == blob[60:]
+
+
+def test_source_files_are_normalised_and_keep_their_position():
+    settings = bytearray(21524)
+    settings[15368 : 15368 + 20] = b"\\Analog\\Saw.wav\x00junk"
+    settings[16392 : 16392 + 9] = b"Rain.wav\x00"
+    assert fxp.source_files(bytes(settings)) == ["/Analog/Saw.wav", "", "Rain.wav"]
+
+
+def test_inflate_ignores_the_embedded_audio_after_the_settings():
+    assert fxp.inflate(zlib.compress(b"settings") + zlib.compress(b"wavetable") + b"\x00" * 4) == b"settings"
