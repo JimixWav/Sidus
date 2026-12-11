@@ -68,3 +68,17 @@ def test_nothing_is_left_behind(tmp_path, monkeypatch):
     monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
     render.render_isolated("unknown-synth", None, tmp_path / "out" / "a.wav", RenderProtocol())
     assert [p.name for p in tmp_path.iterdir()] == ["out"]
+
+
+@pytest.mark.parametrize("rate", [44100, 48000])
+def test_loudness_matches_the_standard(rate):
+    """ITU-R BS.1770: a 997 Hz full-scale sine reads -3.01 LUFS on one channel, 0 on two."""
+    t = np.arange(rate * 3) / rate
+    sine = np.sin(2 * np.pi * 997 * t)
+    stereo = np.column_stack([sine, sine])
+    assert measure.loudness_lufs(stereo, rate) == pytest.approx(0, abs=0.05)
+    assert measure.loudness_lufs(np.column_stack([sine, 0 * sine]), rate) == pytest.approx(-3.01, abs=0.05)
+    assert measure.loudness_lufs(stereo * 0.1, rate) == pytest.approx(-20, abs=0.05)
+    padded = np.vstack([stereo, np.zeros((rate * 5, 2))])
+    assert measure.loudness_lufs(padded, rate) == pytest.approx(0, abs=0.4)
+    assert measure.loudness_lufs(np.zeros((rate, 2)), rate) < -100

@@ -83,4 +83,4 @@ def render_isolated(
             tail = stderr.strip().splitlines()[-1:] or ["no output"]
             return RenderResult(False, seconds, f"worker died (exit {code}): {tail[0]}")
         outcome = json.loads(report.read_text())
-    return RenderResult(outcome["ok"], seconds, outcome.get("reason", ""), outcome.get("info", {}))
+    return RenderResult(outcome["ok"], seconds, outcome.get("reason", ""), outcome.get("info", {}) | {"stderr": stderr})

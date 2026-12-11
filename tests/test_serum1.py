@@ -20,7 +20,8 @@ needs_serum1 = pytest.mark.skipif(
 )
 def test_each_format_goes_to_the_synth_that_can_play_it(path, plugin, monkeypatch, tmp_path):
     used = []
-    monkeypatch.setattr(render, "render_isolated", lambda name, *_: used.append(name) or RenderResult(True))
+    info = {"read_back": {}, "stderr": ""}
+    monkeypatch.setattr(render, "render_isolated", lambda name, *_: used.append(name) or RenderResult(True, info=info))
     Serum2Adapter(root=tmp_path).render(path, tmp_path / "out.wav", RenderProtocol())
     assert used == [plugin]
 
@@ -37,7 +38,7 @@ def test_real_render_applies_the_preset(path, tmp_path):
     assert result.ok, result.reason
     assert result.info["read_back"]["lost_files"] == []
     audio, rate = soundfile.read(out)
-    assert audio.shape == (rate * 4, 2) and abs(audio).max() > 0.01
+    assert audio.shape == (rate * 6, 2) and abs(audio).max() > 0.01
     assert abs(audio - soundfile.read(init)[0]).max() > 0.01
 
 

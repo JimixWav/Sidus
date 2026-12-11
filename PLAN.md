@@ -58,11 +58,13 @@ Chaque phase se termine quand tous ses critères « Terminée quand » sont remp
 ---
 
 ## Phase 2 — Rendu de toute la bibliothèque Serum 2
-1. Pool de processus (nombre de cœurs − 1). Chaque worker charge Serum 2 une seule fois et
-   enchaîne les presets. Timeout de 30 s par preset. Reprise sur interruption.
-2. Sortie : FLAC dans data/renders/serum2/<id>.flac, loudness normalisé (cible −18 LUFS
-   ou RMS équivalent), même protocole que la phase 0.
-3. Contrôles automatiques : muet, saturé, quasi identique à l'init → statut + raison en base.
+1. 8 rendus en parallèle, un processus neuf par preset : enchaîner les presets dans un même
+   processus fait varier le résultat (voir NOTES.md). Timeout de 60 s. Reprise sur interruption.
+2. Sortie : FLAC dans data/renders/serum2/<id>.flac, −18 LUFS, crête limitée à −1 dBFS.
+   Protocole de la phase 0, avec 4 s de relâchement au lieu de 2 et une pause après le chargement.
+3. Contrôles automatiques → statut + raison dans la table `renders` : `failed` (plantage, muet,
+   audio invalide), `flagged` (fichier introuvable, quasi identique à l'init, niveau anormal,
+   paramètre différent), sinon `ok`. Dépasser 0 dBFS n'est pas un défaut : le rendu est en flottant.
 4. Lancer d'abord 50 presets, extrapoler la durée totale, puis demander le feu vert.
 
 **Terminée quand :** au moins 97 % des presets sont rendus correctement, avec la liste des
@@ -140,8 +142,10 @@ licence, dépôt GitHub. Aucune donnée sous licence dans le dépôt ni dans l'a
   2 111 sont prêts pour la phase 2 : 1 032 `.SerumPreset` avec Serum 2 et 1 079 `.fxp` avec Serum 1
   (621 de la bibliothèque Serum 2, 458 d'usine de Serum 1). Les 2 autres sont des presets d'effet,
   non rendables
-- Phase 2 : à faire
-- Phase 3 : à faire
+- Phase 2 : terminée le 2026-12-11. 2 111 presets rendus en 8 min 37 s : 2 100 corrects (99,5 %),
+  9 à vérifier (8 fichiers introuvables, 1 presque identique à l'init) et 2 en échec, des kits de
+  batterie muets sur la note jouée. Liste et raisons dans NOTES.md
+- Phase 3 : à faire. Essai jetable sur 399 presets : chiffres encourageants avec CLAP, jugement à l'oreille en attente
 - Phase 4 : à faire
 - Phase 5 : à faire
 - Phase 6 : à faire

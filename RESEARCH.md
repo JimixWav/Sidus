@@ -65,7 +65,8 @@ rien de tout ça n'est une documentation officielle.
 ## Analyse audio et carte
 - CLAP (embeddings audio et texte dans le même espace) : permet la carte, la recherche par
   mots et la recherche par extrait audio. Via `transformers` (ClapModel / ClapProcessor), avec
-  un checkpoint orienté musique, par exemple laion/larger_clap_music (vérifier le nom exact).
+  laion/larger_clap_music_and_speech. Ne pas prendre laion/larger_clap_music : publié sans
+  entraînement, il donne la même empreinte à tous les sons (voir NOTES.md).
 - Le projet SynthScribe a déjà utilisé CLAP pour retrouver des presets à partir de texte ou d'audio.
 - UMAP (umap-learn) pour la 2D. Calculer les voisins dans l'espace complet, pas sur la carte.
 - Plus tard, en option : synth-proxy (https://github.com/pcmbs/synth-proxy), qui calcule des

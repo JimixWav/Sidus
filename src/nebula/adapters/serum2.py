@@ -13,6 +13,7 @@ this is an independent implementation. Differences are explained in NOTES.md.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,12 +23,29 @@ from .base import PresetInfo, RenderProtocol, RenderResult
 from .vst3_host import StateRejected, Vst3Host
 from .xfer import Container
 
-# Processor keys that only exist when the preset uses the feature, so they are
-# missing from the init state. Dropping them would silently lose the tuning or the
-# LFO point modulation.
-OPTIONAL_PROCESSOR_KEYS = frozenset({"lfoPointModAssignments", "tuningData", "tuningName"})
+# Keys that only exist when the preset needs them, so they are missing from the init
+# state. Dropping them would silently lose a tuning, a modulation, or the switches that
+# make Serum play a preset the way an older release did. Each one belongs to the half
+# that still holds it when the state is read back.
+OPTIONAL_PROCESSOR_KEYS = frozenset(
+    {
+        "clampMasterTuningModulation",
+        "forceMonoVelocityLegato",
+        "granularUnisonModOscCompat",
+        "killEnvsGracefullyCompat",
+        "lfoPointModAssignments",
+        "noteCurveTuningCompat",
+        "oscProcessOrderCompat",
+        "tuningData",
+        "tuningName",
+    }
+)
+OPTIONAL_CONTROLLER_KEYS = frozenset({"midiMap", "presetAuthorLocked"})
 # Keys that exist in a preset file but belong to neither half.
 FILE_ONLY_KEYS = frozenset({"fileType"})
+# Serum 2.1.5 rescaled this knob. It converts presets older than document version 7 while
+# loading them, always by the same ratio: that is not a loading error.
+_RESCALED_PARAM, _RESCALED_BEFORE, _RESCALED_RATIO = "FXDistortion/kParamFreq", 7, 0.93567
 PRESET_SUFFIXES = frozenset({".serumpreset", ".fxp"})
 SERUM1_PACK = "Serum 1 Factory"  # Serum 1's own library is split by type, not by pack
 EFFECT_REASON = "Serum 2 FX preset: an effect, not an instrument"
@@ -56,12 +74,13 @@ def split_preset(preset: Container, processor: Container, controller: Container)
         return Container({**template.meta, **labels}, doc)
 
     labels = {key: preset.meta.get(key, "") for key in _PRESET_LABELS}
-    return half(processor, OPTIONAL_PROCESSOR_KEYS, {}), half(controller, frozenset(), labels)
+    return half(processor, OPTIONAL_PROCESSOR_KEYS, {}), half(controller, OPTIONAL_CONTROLLER_KEYS, labels)
 
 
 def unknown_keys(preset: Container, processor: Container, controller: Container) -> set[str]:
     """Preset keys we would drop. Anything here means the format has moved on."""
-    return set(preset.doc) - set(processor.doc) - set(controller.doc) - OPTIONAL_PROCESSOR_KEYS - FILE_ONLY_KEYS
+    optional = OPTIONAL_PROCESSOR_KEYS | OPTIONAL_CONTROLLER_KEYS
+    return set(preset.doc) - set(processor.doc) - set(controller.doc) - optional - FILE_ONLY_KEYS
 
 
 def _params(node, prefix: str = "") -> dict[str, object]:
@@ -82,6 +101,18 @@ def _same(a, b) -> bool:
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
         return abs(a - b) <= 1e-3 * max(1.0, abs(a), abs(b))
     return a == b
+
+
+def _converted(path: str, asked, reported, version: float) -> bool:
+    """Did Serum itself convert this value, on purpose, because the preset is old?"""
+    return path.endswith(_RESCALED_PARAM) and version < _RESCALED_BEFORE and abs(asked * _RESCALED_RATIO - reported) <= 1e-3
+
+
+def unopened_files(stderr: str) -> list[str]:
+    """Wavetables and samples that Serum 2 looked for and did not find.
+
+    Its state does not tell, it only prints `can't open <path>: 2`, sometimes twice."""
+    return sorted(set(re.findall(r"^can't open (.+): \d+$", stderr, re.MULTILINE)))
 
 
 @dataclass
@@ -114,9 +145,18 @@ class Serum2Host(Vst3Host):
             raise StateRejected(f"controller state rejected: Serum still reports {name!r}")
         if got_processor.doc == self.processor.doc and processor.doc != self.processor.doc:
             raise StateRejected("processor state rejected: Serum still holds the init state")
+        optional = OPTIONAL_PROCESSOR_KEYS | OPTIONAL_CONTROLLER_KEYS
+        lost = (optional & (processor.doc.keys() | controller.doc.keys())) - got_processor.doc.keys() - got_controller.doc.keys()
+        if lost:
+            raise StateRejected(f"Serum dropped {sorted(lost)}")
         wanted, got = _params(processor.doc), _params(got_processor.doc)
         reported = wanted.keys() & got.keys()
-        mismatches = {k: (wanted[k], got[k]) for k in sorted(reported) if not _same(wanted[k], got[k])}
+        version = processor.doc.get("version", 0)
+        mismatches = {
+            k: (wanted[k], got[k])
+            for k in sorted(reported)
+            if not _same(wanted[k], got[k]) and not _converted(k, wanted[k], got[k], version)
+        }
         return ReadBack(
             preset_name=name,
             expected=len(wanted),
@@ -196,4 +236,7 @@ class Serum2Adapter:
         from ..render import render_isolated
 
         is_serum1 = path is not None and path.suffix.lower() == ".fxp"
-        return render_isolated("serum1" if is_serum1 else self.name, path, out_path, protocol)
+        result = render_isolated("serum1" if is_serum1 else self.name, path, out_path, protocol)
+        if path and result.ok and not is_serum1:  # Serum 1 reports its own lost files
+            result.info["read_back"]["lost_files"] = unopened_files(result.info["stderr"])
+        return result

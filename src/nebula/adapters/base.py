@@ -12,11 +12,12 @@ class RenderProtocol:
     sample_rate: int = 44100
     block_size: int = 512
     bpm: float = 120.0
+    settle_s: float = 0.5  # real time, not audio time
     warmup_s: float = 1.0
     note: int = 48
     velocity: int = 100
     hold_s: float = 2.0
-    release_s: float = 2.0
+    release_s: float = 4.0
 
 
 @dataclass

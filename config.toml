@@ -26,13 +26,21 @@ read_only = [
 ]
 render_timeout_s = 60
 
-# Render protocol v0
+# Render protocol v1. v0, approved by ear in phase 0, had release_s = 2.0 and no settle_s:
+# the first 4 seconds of audio are the same, bit for bit.
 [protocol]
 sample_rate = 44100
 block_size = 512
 bpm = 120.0
+settle_s = 0.5      # real-time pause after loading the state, see NOTES.md
 warmup_s = 1.0      # rendered after loading the state, then thrown away
 note = 48           # MIDI 48: "C3" in most hosts, displayed "C4" in FL Studio
 velocity = 100
 hold_s = 2.0
-release_s = 2.0
+release_s = 4.0
+
+# Rendering the whole library (nebula.batch)
+[batch]
+workers = 8           # no gain above 8 on an M1 Pro (8 performance cores)
+target_lufs = -18.0
+ceiling_dbfs = -1.0   # peaks win over the loudness target

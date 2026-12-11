@@ -41,6 +41,16 @@ def test_split_sets_the_name_and_leaves_templates_untouched():
     assert CONTROLLER.doc["presetName"] == " - Init - "
 
 
+def test_optional_keys_go_to_the_half_that_keeps_them():
+    """Seen in 94 presets of the library. The wrong half drops them silently."""
+    extra = {"killEnvsGracefullyCompat": True, "oscProcessOrderCompat": True, "midiMap": [{"ccNum": 14}], "presetAuthorLocked": True}
+    preset = Container(PRESET.meta, {**PRESET.doc, **extra})
+    assert serum2.unknown_keys(preset, PROCESSOR, CONTROLLER) == set()
+    processor, controller = serum2.split_preset(preset, PROCESSOR, CONTROLLER)
+    assert extra.keys() & processor.doc.keys() == {"killEnvsGracefullyCompat", "oscProcessOrderCompat"}
+    assert extra.keys() & controller.doc.keys() == {"midiMap", "presetAuthorLocked"}
+
+
 def test_unknown_keys_are_reported():
     assert serum2.unknown_keys(PRESET, PROCESSOR, CONTROLLER) == set()
     newer = Container(PRESET.meta, {**PRESET.doc, "Wormhole0": {}})
@@ -50,6 +60,20 @@ def test_unknown_keys_are_reported():
 def test_switch_values_compare_across_versions():
     assert serum2._same(1.0, "On") and serum2._same(0.0, "Off")
     assert not serum2._same(0.0, "On") and not serum2._same(0.2, 0.3)
+
+
+def test_the_conversion_of_old_presets_is_not_a_mismatch():
+    knob = "FXRack0/FX/1/FXDistortion/kParamFreq"
+    assert serum2._converted(knob, 0.8937820792198181, 0.8362873255857947, 4.0)
+    assert not serum2._converted(knob, 0.8937820792198181, 0.8362873255857947, 7.0)
+    assert not serum2._converted(knob, 0.8937820792198181, 0.5, 4.0)
+    assert not serum2._converted("Filter0/kParamFreq", 0.8937820792198181, 0.8362873255857947, 4.0)
+
+
+def test_missing_files_are_read_from_what_serum_prints():
+    printed = "can't open /Library/My Tables/Untitled (1).wav: 2\nsome other line\n" * 2 + "can't open C:/Kit: 1/Clap.wav: 2\n"
+    assert serum2.unopened_files(printed) == ["/Library/My Tables/Untitled (1).wav", "C:/Kit: 1/Clap.wav"]
+    assert serum2.unopened_files("") == []
 
 
 @needs_samples
@@ -71,4 +95,4 @@ def test_real_render_applies_the_preset(tmp_path):
     assert result.info["read_back"]["preset_name"] == "Lead - Knife Edge"
     assert not result.info["read_back"]["mismatches"]
     audio, rate = soundfile.read(tmp_path / "out.wav")
-    assert audio.shape == (rate * 4, 2) and np.abs(audio).max() > 0.01
+    assert audio.shape == (rate * 6, 2) and np.abs(audio).max() > 0.01

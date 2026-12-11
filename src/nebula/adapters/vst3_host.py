@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from . import juce_state
@@ -46,6 +47,9 @@ class Vst3Host:
     def render(self):
         """Warm up, play the protocol note, return float32 audio shaped (frames, channels)."""
         p = self.protocol
+        # Serum 2 finishes loading in the background and reports success before that: on
+        # a busy machine, rendering at once can give a wrong sound without any error.
+        time.sleep(p.settle_s)
         self.plugin.clear_midi()
         self.engine.render(p.warmup_s)
         self.plugin.add_midi_note(p.note, p.velocity, 0.0, p.hold_s)

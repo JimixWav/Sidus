@@ -70,9 +70,10 @@ Validation à l'oreille : l'utilisateur a comparé les 5 presets jugés avec FL 
   identique au bit près. Enchaîner les presets dans un même processus fait varier le résultat
   (jusqu'à 6,6 dB de distance spectrale sur `PL - Glowing Pluck`). Un processus par preset rend
   donc les rendus reproductibles, pour moins d'une seconde dans la plupart des cas.
+  (Vrai sur une machine au repos. Sous charge, voir la phase 2.)
 - La chauffe de 1 s n'a pas changé le niveau de façon visible, on la garde par sécurité.
 - Relâchement : à 2 s, `PD - Big Analog Pad` est encore à -42 dBFS (tenue à -27). Il passe sous
-  -60 dBFS vers 4 s. Les queues de pads sont donc coupées par le protocole v0.
+  -60 dBFS vers 4 s. Les queues de pads sont donc coupées par le protocole v0 (4 s depuis la phase 2).
 - Des presets dépassent 0 dBFS (kick à +6 dBFS) : les rendus sont en WAV flottant.
 
 ### Sécurité
@@ -171,3 +172,68 @@ Après intégration, les 17 rendus de référence (phase 0 et Serum 1) sont iden
 - Même Reese, Serum 1 contre Serum 2 : 1,8 dB de distance spectrale, pour 3,9 dB de variation propre.
 - Environ 1,3 s par preset en processus neuf. Deux processus neufs donnent un audio identique.
 - Taille et date des fichiers des deux bibliothèques, des préférences et des licences : inchangées.
+
+## 2026-12-11, phase 2 : rendu de la bibliothèque
+
+Commandes : `.venv/bin/python -m nebula.batch` (rend ce qui manque ou a changé ; `--retry-failed`,
+`--verify N`) et `.venv/bin/python scripts/phase2.py sample|fifty|full` (contrôles et rapports).
+
+### Résultat
+- 2 111 presets : 2 100 `ok` (99,5 %), 9 `flagged`, 2 `failed`. 920 Mo de FLAC 24 bits.
+- Durée réelle : 517 s de rendu en tout (19 s pour 50, 88 s pour 350, 410 s pour 1 711), soit 0,24 s par
+  preset avec 8 workers. Contrôle de 200 presets refaits un par un : environ 6 min.
+- Contrôle : aucun écart sur les `.SerumPreset`. 6 `.fxp` diffèrent, dans leur variation normale (voir plus bas).
+- Taille et date des 9 882 fichiers surveillés (deux bibliothèques, réglages et licences) : inchangées.
+- `failed`, muets : `KIT - Auxillary Kit` et `Neurofunk_Kit_01`. Ce sont des kits de batterie sans échantillon
+  sur la note 48. Le premier sonne en 60 et 72, le second en 36.
+- `flagged`, fichier introuvable : les 4 `.fxp` déjà connus, plus `BA_-_Doomed`, `BA_-_Feeder`,
+  `BA_-_Rotten_Reese` et `SN - Snare 03`.
+- `flagged`, presque identique à l'init : `BK-72 - Serum - Lead 2` (0,4 dB). Le suivant est à 2,7 dB, le seuil
+  de 1 dB sépare donc bien ce cas.
+
+### Protocole v1
+- Relâchement de 4 s au lieu de 2 et pause de 0,5 s avant la chauffe. Les 4 premières secondes restent
+  identiques au bit près sur 8 rendus de référence (7 de la phase 0, 1 de Serum 1).
+- 225 presets dépassent encore -60 dBFS à la fin (colonne `tail_dbfs`), dont 35 au-dessus de -30 dBFS une fois
+  le volume réglé.
+- Volume : -18 LUFS (BS.1770, réécrit dans `measure.py`, vérifié sur la sinusoïde de 997 Hz), crête limitée à
+  -1 dBFS. 282 presets restent plus de 0,5 dB sous la cible à cause de leurs crêtes.
+  Les constantes des deux filtres viennent de libebur128 (licence MIT vérifiée), le code est réécrit.
+- 389 presets dépassent 0 dBFS à la sortie de Serum (jusqu'à +12). Ce n'est pas un défaut : le rendu est en
+  flottant. Les crêtes plates ne prouvent rien non plus : une sub propre en a 1 136.
+
+### Serum 2 rend faux sous charge, sans erreur
+- Avec 9 rendus en parallèle, `PD - Big Analog Pad` sort parfois 4,8 dB trop bas, hors de sa variation normale
+  (12 prises entre -29,1 et -28,0 dBFS, contre -33,9), alors que la relecture d'état est parfaite. Serum finit
+  de charger en arrière-plan.
+- Sans pause : 5 rendus faux sur 40. Avec au moins 0,3 s avant la chauffe : 0 sur 120. Sans charge, la pause ne
+  change rien (23 presets sur 23 identiques) : les rendus validés en phases 0 et 1 sont complets.
+- Serum 1 change aussi de tirage sous charge, et la pause n'y suffit pas toujours, mais le résultat reste dans
+  la variation normale du preset. Vérifié sur les 6 écarts du contrôle, avec 10 prises chacun : le plus fort est
+  de 1,5 LU (`PAD - Apex`), pour 2,5 LU de variation propre.
+- Débit sur l'échantillon : 1,22 s par preset avec 1 worker, 0,32 avec 4, 0,24 avec 6, 0,21 avec 8, 9 ou 10.
+  Mémoire : 250 à 550 Mo par processus en général, 2,7 Go au plus.
+
+### Format `.SerumPreset`, clés facultatives
+- 94 presets ont des clés absentes de l'init. On sait à quelle moitié elles appartiennent en les donnant à
+  chacune et en relisant l'état : la mauvaise moitié les perd sans erreur.
+  - Processeur : `killEnvsGracefullyCompat` (63 presets), `clampMasterTuningModulation` (23),
+    `forceMonoVelocityLegato` (23), `granularUnisonModOscCompat` (6), `oscProcessOrderCompat` (1),
+    `noteCurveTuningCompat` (1).
+  - Contrôleur : `presetAuthorLocked` (14), `midiMap` (7).
+- `FXDistortion/kParamFreq` est converti par Serum au chargement des presets de version 6 ou moins : toujours
+  x 0,93567, sur 238 valeurs de 198 presets. Aucun cas à partir de la version 7. Seules les valeurs 0 et 1 ne
+  bougent pas. C'est le seul paramètre de la bibliothèque qui change au chargement.
+- Serum 2 signale un fichier absent sur `stderr` (`can't open <chemin>: 2`), jamais dans son état. Un chemin
+  introuvable n'est pas forcément un son perdu : 46 presets embarquent les données (`embeddedWTData`,
+  `embedded_audio`, `embeddedIR`, `embeddedNoiseData`).
+
+### Essai de carte avant la phase 3 (jetable, 399 presets)
+- **`laion/larger_clap_music` est publié sans entraînement** : `batch_norm` à 0 et 1 exactement, ressemblance
+  moyenne de 1,00 entre tous les sons. Ne pas l'utiliser. `laion/larger_clap_music_and_speech` (776 Mo,
+  Apache 2.0, révision `195c3a3e`) est sain. Il est dans `data/models/`.
+- Voisins du même type, sur 5 : 58 % avec CLAP, 40 % avec le spectre et l'enveloppe seuls, 22 % au hasard.
+  Couper le silence de fin ne change presque rien (57 % sans).
+- 16 s pour 399 sons sur le GPU (`mps`). Scripts dans `data/work/trial_map/`, page `data/reports/trial_map.html`.
+- `torch`, `transformers`, `umap-learn` et `scikit-learn` sont installés dans `.venv/`, mais pas encore déclarés
+  dans `pyproject.toml` : à faire en phase 3.
