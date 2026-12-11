@@ -153,10 +153,77 @@ sont pertinents à l'oreille.
 ---
 
 ## Phase 7 — Partage
-Plugin et chaîne Python empaquetés : page intégrée au plugin, chemin du projet réglable (aujourd'hui
-compilé dans le plugin), premier lancement guidé (choix des dossiers puis analyse), README, licence,
-dépôt GitHub. Aucune donnée sous licence dans le dépôt ni dans le plugin. Licence de JUCE à trancher :
-AGPLv3 (code publié, compatible avec DawDreamer en GPL-3.0) ou licence Starter.
+Avancée le 2026-12-12, avant les phases 5 et 6 : l'utilisateur veut faire tester Sidus. Le Mac d'abord,
+Windows ensuite.
+
+### 7a. Version Mac à installer (Apple Silicon)
+Un testeur qui a Serum 2 installe Sidus, ouvre le plugin, et la carte de SES presets se construit seule.
+
+1. Le plugin ne dépend plus du dossier du projet :
+   - les fichiers de la page sont intégrés au plugin ;
+   - les données de chaque utilisateur vont dans `~/Library/Application Support/Sidus/` : base, rendus
+     (1 Go pour 2 100 presets), carte, favoris, journaux, environnement Python, modèle ;
+   - la partie Python lit `config.toml` et son dossier de données là où `SIDUS_HOME` l'indique, que le
+     plugin lui transmet ;
+   - sur le Mac de développement, une version « Sidus Dev » (autre nom, autres codes VST3) garde le
+     dossier du projet. Les deux versions peuvent coexister dans un même logiciel.
+2. Premier lancement guidé, dans la fenêtre du plugin :
+   - trouver Serum 2 et son dossier de presets (chemins habituels, sinon choix d'un dossier). Serum 1 est
+     facultatif : sans lui, les .fxp sont ignorés ;
+   - vérifier l'espace disque (3 Go environ) ;
+   - installer la partie Python : Python 3.12 et les bibliothèques aux versions exactes du projet,
+     vérifiées par empreinte, avec `uv`. Le modèle CLAP (776 Mo, Apache 2.0, révision figée) vient de
+     Hugging Face et son empreinte est vérifiée ;
+   - construire la carte avec le « Rafraîchir » actuel (index, rendu, analyse), progression et Arrêter
+     compris. Environ 10 minutes pour 1 660 presets, 4 rendus à la fois. Tout ce qui est fait reste
+     fait : interrompu, le premier lancement reprend où il en était.
+3. Formats : VST3 (FL Studio, Ableton Live, Cubase, Bitwig, Studio One, Reaper) et AU (Logic Pro,
+   GarageBand). AU validée par `auval`.
+4. Installateur `.pkg` (`pkgbuild` et `productbuild`, fournis avec macOS). Il pose `Sidus.vst3` et
+   `Sidus.component` dans `/Library/Audio/Plug-Ins/`, et les fichiers d'installation (`uv`, versions
+   figées, paquet `sidus`) dans `/Library/Application Support/Sidus/`. Taille : 50 Mo environ, le reste
+   se télécharge au premier lancement.
+5. Un LISEZMOI court : installer, débloquer le `.pkg` si macOS refuse de l'ouvrir, où trouver les
+   journaux en cas de souci.
+6. Ouverture à la communauté :
+   - LICENSE (AGPL-3.0) ; README en anglais avec un résumé en français (ce que fait Sidus, installer,
+     compiler depuis les sources) ; CONTRIBUTING (environnement de développement, tests, règles : dossiers
+     de presets en lecture seule, aucun contenu sous licence dans le dépôt) ;
+   - un script qui télécharge JUCE 9.0.7 et vérifie son empreinte (fait à la main jusqu'ici) ;
+   - crédits : JUCE (AGPLv3), SDK VST3 (MIT), DawDreamer (GPL-3.0), modèle CLAP de LAION (Apache 2.0),
+     sources d'inspiration déjà citées dans NOTES.md ;
+   - vérifié le 2026-12-12 : l'historique git (13 commits) ne contient ni preset, ni rendu, ni base, ni
+     chemin personnel, et l'auteur des commits a l'adresse « noreply » de GitHub ;
+   - publication (créer le dépôt public « Sidus », pousser) : par l'utilisateur, ou par moi sur son accord
+     explicite, jamais avant.
+
+Vérifications :
+- ici, par moi : tests automatiques ; premier lancement complet en partant d'un dossier vide, sur
+  data/sample/ (téléchargements compris) ; plugin chargé dans DawDreamer ; `auval` ; contenu du `.pkg`.
+  Je n'installe pas le `.pkg` sur ce Mac : il écrit dans /Library ;
+- par l'utilisateur : sur un Mac qui n'a jamais vu Sidus (le Mac d'un testeur, ou une nouvelle session
+  macOS qu'il crée lui-même), installation, premier lancement dans FL, puis un autre logiciel.
+
+Hors de 7a : Mac Intel (torch n'existe plus pour eux, il faudrait passer le modèle par ONNX), Pro Tools
+(format AAX, signature Avid), mises à jour automatiques.
+
+**Terminée quand :** sur un Mac qui n'a jamais vu Sidus, le `.pkg` s'installe, le premier lancement
+construit la carte des presets Serum 2 de cette machine, et elle marche dans FL et dans au moins un
+autre logiciel. Le dépôt contient de quoi installer, compiler et contribuer.
+
+### 7b. Windows
+Sur le PC de l'utilisateur, avec Claude Code installé dessus : compiler avec Visual Studio Build Tools,
+porter le glisser-déposer (OLE), le lancement en arrière-plan, les chemins de Serum 2 et la protection
+des dossiers de presets (`sandbox-exec` n'existe que sur macOS). Plan détaillé après 7a.
+
+### Décisions (2026-12-12)
+- L'utilisateur : « Je veux que ça reste full gratuit et communautaire. » Tout le projet (plugin, page,
+  chaîne Python) passe sous AGPLv3, sur un dépôt GitHub public « Sidus » ouvert aux contributions. Cela
+  tranche la licence de JUCE (AGPLv3, pas de licence commerciale) et va avec DawDreamer (GPL-3.0).
+- Aucun service payant : pas de compte Apple Developer, donc pas de signature ni de notarisation. Le
+  LISEZMOI explique comment ouvrir le `.pkg` malgré l'avertissement de macOS.
+- Installateur léger (50 Mo, téléchargements au premier lancement) : choix par défaut, l'utilisateur ne
+  s'y est pas opposé.
 
 ---
 
