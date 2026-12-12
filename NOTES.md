@@ -708,3 +708,16 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
 - Les 249 presets Vital ont un preset Serum parmi leurs 10 premiers voisins (`nn` de `map.json`).
 - L'utilisateur : « Oui, Vital marche ». Aucun glisser n'apparaît dans `plugin.log` après 14 h 58 : le glisser d'un
   preset sur la fenêtre de Vital reste à essayer.
+
+### Vital refuse un preset glissé sur sa fenêtre (2026-12-12, essai de l'utilisateur dans FL)
+- L'utilisateur : « Rien ne se passe lorsque j'essaie de glisser un preset dans Vital ». Côté Sidus, tout part bien :
+  `plugin.log` de la 0.1.2, 10 glissers entre 16 h 26 et 16 h 27 (« ZC Bass 13 », « C - REESE BASS »), tous
+  « ok, started from the window's event », comme les glissers vers Serum 2 qui chargent le preset.
+- Code source public de Vital (dépôt mtytel/vital, GPLv3, lu sans rien copier) : `FullInterface` est un
+  `DragAndDropContainer` (glissers internes), aucune des classes lues (`FullInterface`, `HeaderSection`,
+  `PresetBrowser`, `WavetableEditSection`) n'est une cible de dépôt de fichiers (`FileDragAndDropTarget`,
+  `isInterestedInFileDrag`, `filesDropped`). Les presets se chargent par le navigateur de presets ou par
+  `externalPresetLoaded`. Ce dépôt n'est pas forcément la 1.5.5 installée, mais l'essai dans FL dit la même chose.
+- Forum de Vital : l'équipe indique de charger un `.vital` isolé par le menu ☰ « Open External Preset » ; le
+  glisser de presets sur l'interface y est une demande d'utilisateurs.
+- Conséquence : la page dit à tort « Glisse ce cadre sur Vital pour charger le preset ».
