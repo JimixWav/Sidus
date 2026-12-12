@@ -616,6 +616,21 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
 - Vérifié dans l'aperçu du navigateur : 4 boutons (2 360, 1 032, 1 079 et 249 presets), filtre Vital à « 249 sur
   2 360 presets », fiche et voisins d'un preset Vital, aucune erreur dans la console.
 
+### FL Studio ne voyait pas « Sidus Dev » (2026-12-12, base de plugins de FL lue sans rien changer)
+- Symptôme : pas de bouton Vital. `plugin.log` de Sidus Dev : aucune ouverture par FL ; celui de la version installée :
+  ouvert à 7 h 41 et 7 h 57. FL chargeait donc l'édition installée, qui ne connaît pas Vital.
+- `~/Documents/Image-Line/FL Studio/Presets/Plugin database/Installed/Generators/VST3/Sidus.nfo` (réécrit par FL à
+  7 h 57) : `ps_file_filename_0=~/Library/Audio/Plug-Ins/VST3/Sidus.vst3` (Sidus Dev), mais `ps_name=Sidus` et
+  `ps_file_guid_0={ABCDEF01-9182-FAEB-5369-6473536D6170}`, soit « Sids » + « Smap » : le nom et l'identifiant d'avant
+  la phase 7a, qui sont aujourd'hui ceux de l'édition installée (`Sidus_2.nfo`, même identifiant). Sidus Dev est
+  « Sids » + « Sdev » (`moduleinfo.json`).
+- `ps_file_date_0=4676605577900188267` : un double (date Delphi) = 46 367,963 jours = 2026-12-11 23:06:48, la date du
+  dossier `Sidus.vst3`. Elle n'avait pas changé depuis : `shutil.copytree` recopie la date du dossier construit, créé
+  au premier build. FL, qui juge sur cette date, n'a jamais relu Sidus Dev.
+- Correction : `scripts/plugin.py install` et `scripts/package.py` redatent le dossier du bundle (`os.utime`) après
+  la copie. Sidus Dev 0.1.1 réinstallé à 8 h 00, FL fermé. Le `.pkg` 0.1.1 déjà construit n'a pas ce changement :
+  sans effet ici, l'édition installée garde son nom et son identifiant ; il viendra à la prochaine construction.
+
 ## 2026-12-12, phase 7a : essai du `.pkg` par l'utilisateur, version 0.1.1
 
 ### Premier lancement de la 0.1.0 sur ce Mac (journaux de `~/Library/Application Support/Sidus/data/logs/`, lus sans rien changer)
