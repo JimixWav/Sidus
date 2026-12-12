@@ -624,12 +624,17 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
   `ps_file_guid_0={ABCDEF01-9182-FAEB-5369-6473536D6170}`, soit « Sids » + « Smap » : le nom et l'identifiant d'avant
   la phase 7a, qui sont aujourd'hui ceux de l'édition installée (`Sidus_2.nfo`, même identifiant). Sidus Dev est
   « Sids » + « Sdev » (`moduleinfo.json`).
-- `ps_file_date_0=4676605577900188267` : un double (date Delphi) = 46 367,963 jours = 2026-12-11 23:06:48, la date du
-  dossier `Sidus.vst3`. Elle n'avait pas changé depuis : `shutil.copytree` recopie la date du dossier construit, créé
-  au premier build. FL, qui juge sur cette date, n'a jamais relu Sidus Dev.
-- Correction : `scripts/plugin.py install` et `scripts/package.py` redatent le dossier du bundle (`os.utime`) après
-  la copie. Sidus Dev 0.1.1 réinstallé à 8 h 00, FL fermé. Le `.pkg` 0.1.1 déjà construit n'a pas ce changement :
-  sans effet ici, l'édition installée garde son nom et son identifiant ; il viendra à la prochaine construction.
+- `ps_file_date_0` est un double (date Delphi) : 4676605577900188267 = 46 367,963 jours = 2026-12-11 23:06:48, la
+  date du dossier `Sidus.vst3`, inchangée depuis le premier build (`shutil.copytree` recopie la date du dossier).
+- Fausse piste : redater le dossier à l'installation (commit `b29e1ca`). Après une nouvelle recherche dans FL à 8 h 03,
+  la fiche a bien pris la nouvelle date (4676605628876677885 = 08:00:54) mais garde le nom « Sidus » et l'identifiant
+  « Smap ». Le journal `Support/Logs/PluginManager v1.8.1.5722.log` dit pourquoi : `Options: noscannerexe verify store
+  bridge`, puis, sous `Verify plugins`, « Skipped » pour les 544 extensions déjà connues, les deux `Sidus.vst3`
+  compris. FL ne relit une extension déjà vérifiée que si « Rescan previously verified plugins » est coché, quelle
+  que soit sa date. Le redatage est retiré.
+- Le binaire n'y est pour rien : chargés dans un même processus, dans un ordre puis dans l'autre (ctypes, dlopen et
+  CFBundle), `Sidus.vst3` installé annonce « Sidus », « Smap », et Sidus Dev « Sidus Dev », « Sdev ». Seul avertissement :
+  la classe Objective-C `SidusFileDragSource_1` existe dans les deux.
 
 ## 2026-12-12, phase 7a : essai du `.pkg` par l'utilisateur, version 0.1.1
 

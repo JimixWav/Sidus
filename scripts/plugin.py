@@ -99,13 +99,6 @@ def fl_studio_running() -> bool:
     return subprocess.run(["pgrep", "-x", "OsxFL"], capture_output=True).returncode == 0
 
 
-def stamp(bundle: Path) -> None:
-    """Date the bundle folder now. FL Studio knows a plug-in by its path and the date of that
-    folder: copying kept the date of the first build (2026-12-11), so FL went on showing the
-    plug-in as it was then, under another name and identifier (NOTES.md, phase 6)."""
-    os.utime(bundle)
-
-
 def install() -> None:
     if not BUILT.is_dir():
         sys.exit("nothing to install: run `scripts/plugin.py build` first")
@@ -117,7 +110,6 @@ def install() -> None:
     if INSTALLED.exists():
         shutil.rmtree(INSTALLED)
     shutil.copytree(BUILT, INSTALLED, symlinks=True)
-    stamp(INSTALLED)
     check_signature(INSTALLED)
     print("installed:", INSTALLED)
 

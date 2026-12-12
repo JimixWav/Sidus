@@ -238,7 +238,6 @@ def stage() -> Path:
         target = root / "Library/Audio/Plug-Ins" / folder / bundle.name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(bundle, target, symlinks=True)
-        plugin.stamp(target)  # a new date, or FL Studio keeps what it knew of the last version
     with tarfile.open(runtime_archive()) as archive:
         archive.extractall(STAGE, filter="tar")
     (STAGE / "python").rename(support / "runtime")
