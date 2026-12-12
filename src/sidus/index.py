@@ -1,6 +1,6 @@
 """Keep the `presets` table of data/sidus.db in step with the preset library.
 
-Usage: .venv/bin/python -m sidus.index [--full]
+Usage: .venv/bin/python -m sidus.index [--full] [--synth serum2|vital]
 
 Preset files are only ever read. A preset whose modification time has not changed is
 skipped, so a second run is nearly free. `--full` reads everything again, which is
@@ -18,7 +18,6 @@ from pathlib import Path
 
 from . import config
 from .adapters.base import Adapter, NotAPreset, PresetInfo
-from .adapters.serum2 import Serum2Adapter
 from .categories import classify
 
 # status: indexed     ready to be rendered
@@ -144,15 +143,20 @@ def update(db: sqlite3.Connection, adapter: Adapter, full: bool = False) -> Summ
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Index the Serum preset libraries.")
+    from . import synths
+
+    parser = argparse.ArgumentParser(description="Index the preset libraries of the installed synths.")
     parser.add_argument("--full", action="store_true", help="read every preset again")
+    parser.add_argument("--synth", action="append", choices=synths.NAMES, help="only this synth (repeatable)")
+    args = parser.parse_args()
     db = connect()
-    s = update(db, Serum2Adapter(), full=parser.parse_args().full)
-    print(f"new {s.new}, updated {s.updated}, unchanged {s.unchanged}, missing {s.missing}, ignored {len(s.ignored)}")
-    for path, reason in s.ignored:
-        print(f"  ignored: {path.name}: {reason}")
-    for status, count in db.execute("SELECT status, count(*) FROM presets GROUP BY status ORDER BY 2 DESC"):
-        print(f"  {status}: {count}")
+    for adapter in synths.chosen(args.synth):
+        s = update(db, adapter, full=args.full)
+        print(f"{adapter.name}: new {s.new}, updated {s.updated}, unchanged {s.unchanged}, missing {s.missing}, ignored {len(s.ignored)}")
+        for path, reason in s.ignored:
+            print(f"  ignored: {path.name}: {reason}")
+    for plugin, status, count in db.execute("SELECT plugin, status, count(*) FROM presets GROUP BY plugin, status ORDER BY 1, 3 DESC"):
+        print(f"  {plugin} {status}: {count}")
 
 
 if __name__ == "__main__":

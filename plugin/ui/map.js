@@ -7,6 +7,7 @@
 const $ = q => document.querySelector(q);
 const KINDS = { bass: "Basses", lead: "Leads", pad: "Pads", pluck: "Plucks", keys: "Claviers", fx: "Effets", perc: "Percussions", seq: "Séquences", chord: "Accords", other: "Autres", "": "Sans type" };
 const ONE = { bass: "basse", lead: "lead", pad: "pad", pluck: "pluck", keys: "clavier", fx: "effet", perc: "percussion", seq: "séquence", chord: "accord", other: "autre", "": "sans type" };
+const SYNTHS = { 2: "Serum 2", 1: "Serum 1", 3: "Vital" };  // "s" of each point (sidus.mapdata), in the order of the filter
 const PAD = 18, HIT = 14, SHOWN = 10, MAX_ZOOM = 40, MAX_FOUND = 60;
 
 const state = { colors: ["bass", "pad", "perc"], synth: 0, kind: null, pack: "", favOnly: false, newOnly: false, sel: 0, view: { k: 1, cx: 0, cy: 0 } };
@@ -19,7 +20,8 @@ const attack = p => p.a < .03 ? 0 : p.a < .15 ? 1 : 2, length = p => p.d < .6 ? 
 const ATTACKS = ["attaque immédiate", "attaque douce", "attaque lente"], LENGTHS = ["son bref", "son court", "son tenu", "longue traîne"];
 const seconds = s => s.toFixed(1).replace(".", ",") + " s";
 const kind = p => `${ONE[p.c]}${p.g ? " (deviné)" : ""}`;
-const describe = p => [kind(p), p.p || "sans pack", `Serum ${p.s}`].join(" · ");
+const describe = p => [kind(p), p.p || "sans pack", SYNTHS[p.s]].join(" · ");
+const host = p => p.s === 3 ? "Vital" : "Serum";  // the window that takes the preset
 const traits = p => `Brillance ${p.b} Hz, ${ATTACKS[attack(p)]}, ${LENGTHS[length(p)]} (${seconds(p.d)})`;
 function compare(p, q) {  // q seen from p
   const octaves = Math.log2(q.b / p.b), same = [], other = [];
@@ -138,7 +140,7 @@ function favButton() { $("#favOnly").textContent = `★ Favoris (${fav.size})`; 
 function line(text, cls = "meta") { const s = document.createElement("span"); s.className = cls; s.textContent = text; return s; }
 function button(text, onclick, title = "") { const b = document.createElement("button"); b.textContent = text; b.onclick = onclick; if (title) b.title = title; return b; }
 
-// Press and move: drag the preset file out (onto Serum). Press and release: `onClick`.
+// Press and move: drag the preset file out (onto the synth's window). Press and release: `onClick`.
 // As on the step 4a page, which worked in FL: no pointer capture, so that WebKit leaves the
 // mouse to the native drag session.
 function draggable(el, id, onClick, onDouble) {
@@ -174,11 +176,11 @@ function panel() {
     $("#nearBox").hidden = true;
   } else {
     const grab = document.createElement("div"), title = document.createElement("h2");
-    grab.id = "grab"; grab.title = "Glisse ce preset sur la fenêtre de Serum";
+    grab.id = "grab"; grab.title = `Glisse ce preset sur la fenêtre de ${host(p)}`;
     title.textContent = p.n; title.className = playing === p.i ? "playing" : "";
     grab.append(title, line(describe(p) + (p.au ? ` · ${p.au}` : "")), line(traits(p)));
     if (p.w) grab.append(line(`À vérifier : ${p.w}`, "meta warn"));
-    grab.append(Object.assign(document.createElement("small"), { textContent: "⇱ Glisse ce cadre sur Serum pour charger le preset" }));
+    grab.append(Object.assign(document.createElement("small"), { textContent: `⇱ Glisse ce cadre sur ${host(p)} pour charger le preset` }));
     draggable(grab, p.i, () => listen(p.i));
     const actions = document.createElement("div"); actions.className = "row";
     actions.append(
@@ -224,8 +226,11 @@ function chips() {
   }));
 }
 function filters() {
-  $("#synth").replaceChildren(...[[0, "Tous"], [2, "Serum 2"], [1, "Serum 1"]].map(([s, label]) => {
-    const b = button(label, () => { state.synth = s; filters(); refilter(); }); b.setAttribute("aria-pressed", state.synth === s); return b;
+  const synths = {}; for (const p of P) synths[p.s] = (synths[p.s] || 0) + 1;
+  const here = [2, 1, 3].filter(s => synths[s]);  // only the synths on the map
+  $("#synth").replaceChildren(...[[0, "Tous"], ...here.map(s => [s, SYNTHS[s]])].map(([s, label]) => {
+    const b = button(label, () => { state.synth = s; filters(); refilter(); }, s ? `${synths[s]} presets` : `${P.length} presets`);
+    b.setAttribute("aria-pressed", state.synth === s); return b;
   }));
   const kinds = {}; for (const p of P) kinds[p.c] = (kinds[p.c] || 0) + 1;
   $("#kind").replaceChildren(...[["*", "Tous les types"], ...Object.keys(KINDS).filter(c => kinds[c]).map(c => [c, `${KINDS[c]} (${kinds[c]})`])]
@@ -297,7 +302,7 @@ function restore(text) {
   let s; try { s = JSON.parse(text); } catch { return; }
   if (!s || s.v !== 1) return;
   if (Array.isArray(s.colors) && s.colors.length === 3) state.colors = s.colors.map(c => c in KINDS ? c : null);
-  if ([0, 1, 2].includes(s.synth)) state.synth = s.synth;
+  if (s.synth === 0 || P.some(p => p.s === s.synth)) state.synth = s.synth;
   if (typeof s.pack === "string" && P.some(p => p.p === s.pack)) state.pack = s.pack;
   if (typeof s.kind === "string" && P.some(p => p.c === s.kind)) state.kind = s.kind;
   state.favOnly = s.favOnly === true;
@@ -328,7 +333,7 @@ async function loadMap() {
     return false;
   }
   P = map.points; byId = new Map();
-  for (const p of P) { byId.set(p.i, p); p.haystack = plain([p.n, p.p, p.au, KINDS[p.c], ONE[p.c], ...p.t].join(" ")); }
+  for (const p of P) { byId.set(p.i, p); p.haystack = plain([p.n, p.p, p.au, KINDS[p.c], ONE[p.c], SYNTHS[p.s], ...p.t].join(" ")); }
   const xs = P.map(p => p.x), ys = P.map(p => p.y), [a, b, c, d] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   box = P.length ? { x: (a + b) / 2, y: (c + d) / 2, w: b - a || 1, h: d - c || 1 } : { x: .5, y: .5, w: 1, h: 1 };
   return true;

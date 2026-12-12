@@ -1,6 +1,6 @@
 """Render every indexed preset to data/renders/<plugin>/<id>.flac, checked and levelled.
 
-Usage: .venv/bin/python -m sidus.batch [--limit N] [--workers N] [--retry-failed] [--verify N]
+Usage: .venv/bin/python -m sidus.batch [--synth serum2|vital] [--limit N] [--workers N] [--retry-failed] [--verify N]
 
 Each preset gets its own subprocess, so a crash or a hang costs one preset, and every
 render starts from the same random state. Results are saved one by one: run the same
@@ -26,7 +26,6 @@ import soundfile
 
 from . import config, index, measure
 from .adapters.base import Adapter, RenderProtocol
-from .adapters.serum2 import Serum2Adapter
 
 # A table of its own: the index rewrites `presets`, it must not lose render results.
 # status: ok       rendered, every check passed
@@ -322,25 +321,32 @@ def verify(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Render the indexed presets.")
-    parser.add_argument("--limit", type=int, help="stop after this many presets")
+    from . import synths
+
+    parser = argparse.ArgumentParser(description="Render the indexed presets of the installed synths.")
+    parser.add_argument("--synth", action="append", choices=synths.NAMES, help="only this synth (repeatable)")
+    parser.add_argument("--limit", type=int, help="stop after this many presets, per synth")
     parser.add_argument("--workers", type=int, default=config.load()["batch"]["workers"])
     parser.add_argument("--retry-failed", action="store_true", help="also render the presets that failed before")
     parser.add_argument("--verify", type=int, metavar="N", help="instead, render N stored presets again, one at a time, and compare")
     args = parser.parse_args()
-    db, adapter, settings = connect(), Serum2Adapter(), Settings.load()
+    db, settings = connect(), Settings.load()
 
     def log(message: str) -> None:
         print(message, flush=True)
 
-    if args.verify:
-        checked, differences = verify(db, adapter, settings, renders_dir(adapter), count=args.verify, log=log)
-        print(f"{checked} verified, {len(differences)} differed and were replaced")
-        return
-    s = run(db, adapter, settings, renders_dir(adapter), args.workers, limit=args.limit, retry_failed=args.retry_failed, log=log)
-    print(f"ok {s.ok}, flagged {s.flagged}, failed {s.failed}, already up to date {s.up_to_date}, {s.seconds:.0f} s")
-    for row in db.execute("SELECT p.name, r.status, r.reason FROM renders r JOIN presets p ON p.id = r.preset_id WHERE r.status != 'ok' ORDER BY r.status, p.name"):
-        print(f"  {row['status']}: {row['name']}: {row['reason']}")
+    for adapter in synths.chosen(args.synth):
+        if args.verify:
+            checked, differences = verify(db, adapter, settings, renders_dir(adapter), count=args.verify, log=log)
+            print(f"{adapter.name}: {checked} verified, {len(differences)} differed and were replaced")
+            continue
+        s = run(db, adapter, settings, renders_dir(adapter), args.workers, limit=args.limit, retry_failed=args.retry_failed, log=log)
+        print(f"{adapter.name}: ok {s.ok}, flagged {s.flagged}, failed {s.failed}, already up to date {s.up_to_date}, {s.seconds:.0f} s")
+        for row in db.execute(
+            "SELECT p.name, r.status, r.reason FROM renders r JOIN presets p ON p.id = r.preset_id WHERE p.plugin = ? AND r.status != 'ok' ORDER BY r.status, p.name",
+            (adapter.name,),
+        ):
+            print(f"  {row['status']}: {row['name']}: {row['reason']}")
 
 
 if __name__ == "__main__":

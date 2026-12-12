@@ -70,7 +70,7 @@ def lib(tmp_path, monkeypatch):
 
     def run(settings=SETTINGS, **options):
         model.clips = 0
-        return analyze.run(db, "serum2", model, renders, file, settings, **options)
+        return analyze.run(db, [analyze.Library("serum2", renders, file)], model, settings, **options)
 
     return SimpleNamespace(
         db=db, ids=ids, synth=synth, renders=renders, file=file, model=model, render=render, run=run, project=real_project,
@@ -102,7 +102,7 @@ def test_a_second_run_does_not_even_load_the_model(lib):
     def no_model():
         raise AssertionError("the model was loaded")
 
-    summary = analyze.run(lib.db, "serum2", no_model, lib.renders, lib.file, SETTINGS)
+    summary = analyze.run(lib.db, [analyze.Library("serum2", lib.renders, lib.file)], no_model, SETTINGS)
     assert (summary.embedded, summary.up_to_date) == (0, 8)
     assert lib.file.read_bytes() == before
 

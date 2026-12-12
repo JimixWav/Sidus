@@ -16,6 +16,11 @@ presets = "/Library/Audio/Presets/Xfer Records/Serum Presets/Presets"
 # 1.368, universal binary. Plays its own factory presets and the .fxp files stored in
 # the Serum 2 library.
 
+[vital]
+vst3 = "/Library/Audio/Plug-Ins/VST3/Vital.vst3"
+presets = "~/Music/Vital"  # Vital's data_directory, in ~/Library/Application Support/vital/Vital.config
+# 1.5.5, universal binary. Confirmed on 2026-12-12 (phase 6).
+
 # Directories the render subprocess may never write to (enforced by sandbox-exec).
 [safety]
 read_only = [
@@ -23,6 +28,7 @@ read_only = [
     "~/Library/Audio",
     "~/Music/Vital",
     "~/Documents/Image-Line",
+    "~/Library/Application Support/vital",
 ]
 render_timeout_s = 60
 

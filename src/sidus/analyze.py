@@ -3,6 +3,9 @@
 Usage: .venv/bin/python -m sidus.analyze [--full] [--layout keep|reorganise|full]
        .venv/bin/python -m sidus.analyze --search "dark growling bass" [--count N]
 
+Every installed synth shares one map: the neighbours, the guessed types and the positions
+are computed over all their sounds, so a Vital preset can sit next to a Serum one.
+
 Only new or modified renders go through the model, and they are saved as they come: run
 the same command again after an interruption. The neighbours and the guesses depend on
 every preset, so they are computed again each time, in seconds.
@@ -22,12 +25,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import soundfile
 
-from . import batch, clap, config, measure
-from .adapters.serum2 import Serum2Adapter
+from . import batch, clap, config, measure, synths
+from .adapters.base import Adapter
 
 # Tables of their own: the index rewrites `presets`, it must not lose any of this.
 SCHEMA = """
@@ -144,8 +148,21 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
     return db
 
 
-def embeddings_path(plugin: str) -> Path:
-    return config.data_dir() / "embeddings" / f"{plugin}.npy"
+def embeddings_path(plugin: str, folder: Path | None = None) -> Path:
+    return (folder or config.data_dir() / "embeddings") / f"{plugin}.npy"
+
+
+class Library(NamedTuple):
+    """The sounds of one synth: its renders, and the file that keeps their embeddings."""
+
+    plugin: str
+    renders: Path
+    embeddings: Path
+
+
+def libraries(adapters: list[Adapter], renders: Path | None = None, embeddings: Path | None = None) -> list[Library]:
+    """Where each synth keeps its sounds, by default under data/."""
+    return [Library(a.name, (renders / a.name) if renders else batch.renders_dir(a), embeddings_path(a.name, embeddings)) for a in adapters]
 
 
 def source_key(rendered_at: str, revision: str) -> str:
@@ -322,13 +339,31 @@ def embed(db: sqlite3.Connection, plugin: str, model, renders: Path, file: Path,
 
 
 def run(
-    db: sqlite3.Connection, plugin: str, model, renders: Path, file: Path, settings: Settings,
+    db: sqlite3.Connection, synths: list[Library], model, settings: Settings,
     *, full: bool = False, how: str = "keep", log=lambda message: None, progress=lambda done, total: None,
 ) -> Summary:
-    """Everything: embeddings, then neighbours, map and guesses, the latter in one transaction.
-    `how` lays out the map, see LAYOUTS."""
+    """Everything: embeddings of each synth, then neighbours, map and guesses over all of them,
+    the latter in one transaction. `how` lays out the map, see LAYOUTS."""
     started = time.perf_counter()
-    stored, summary = embed(db, plugin, model, renders, file, settings, full=full, log=log, progress=progress)
+    summary, parts, before = Summary(), [], [0, 0]
+
+    def overall(done: int, total: int) -> None:  # one count across the synths
+        progress(before[0] + done, before[1] + total)
+
+    for synth in synths:
+        part, found = embed(db, synth.plugin, model, synth.renders, synth.embeddings, settings, full=full, log=log, progress=overall)
+        parts.append(part)
+        for name in ("embedded", "up_to_date", "removed", "unreadable"):
+            setattr(summary, name, getattr(summary, name) + getattr(found, name))
+        summary.fresh += found.fresh
+        todo = found.embedded + found.unreadable
+        before[0], before[1] = before[0] + todo, before[1] + todo
+    stored = Embeddings(
+        np.concatenate([p.ids for p in parts]) if parts else np.empty(0, "i8"),
+        np.concatenate([p.sources for p in parts]) if parts else np.empty(0, "U40"),
+        np.vstack([p.vectors for p in parts if len(p.ids)]) if any(len(p.ids) for p in parts) else np.empty((0, 0), "f4"),
+    )
+    stored = stored.only(stored.ids.tolist())
     if len(stored.ids) < 4:
         raise RuntimeError(f"a map needs a few sounds, found {len(stored.ids)}: run sidus.batch first")
     ids = stored.ids.tolist()
@@ -336,11 +371,12 @@ def run(
     near = closest(table, min(settings.neighbours, len(ids) - 1))
     points, summary.placed = layout(db, stored, settings, how, set(summary.fresh))
     guesses = guess(db, stored, table, settings)
-    plugin_rows = "preset_id IN (SELECT id FROM presets WHERE plugin = ?)"
+    plugins = [synth.plugin for synth in synths]
+    plugin_rows = f"preset_id IN (SELECT id FROM presets WHERE plugin IN ({', '.join('?' * len(plugins))}))"
     with db:
-        db.execute(f"DELETE FROM neighbours WHERE {plugin_rows}", (plugin,))
-        db.execute(f"DELETE FROM guesses WHERE {plugin_rows}", (plugin,))
-        for (i,) in db.execute(f"SELECT preset_id FROM sounds WHERE {plugin_rows}", (plugin,)).fetchall():
+        db.execute(f"DELETE FROM neighbours WHERE {plugin_rows}", plugins)
+        db.execute(f"DELETE FROM guesses WHERE {plugin_rows}", plugins)
+        for (i,) in db.execute(f"SELECT preset_id FROM sounds WHERE {plugin_rows}", plugins).fetchall():
             if i not in set(ids):
                 db.execute("DELETE FROM sounds WHERE preset_id = ?", (i,))
         db.executemany("UPDATE sounds SET x = ?, y = ? WHERE preset_id = ?", [(float(x), float(y), i) for i, (x, y) in zip(ids, points)])
@@ -381,7 +417,8 @@ def main() -> None:
     parser.add_argument("--count", type=int, default=20, help="number of search results")
     parser.add_argument("--layout", choices=LAYOUTS, default="keep", help="keep the placed points (default), reorganise from them, or start afresh")
     args = parser.parse_args()
-    db, adapter, settings = connect(), Serum2Adapter(), Settings.load()
+    db, settings = connect(), Settings.load()
+    synths_here = libraries(synths.installed())
     loaded = []
 
     def model() -> clap.Clap:
@@ -389,13 +426,14 @@ def main() -> None:
             loaded.append(clap.Clap(settings.model))
         return loaded[0]
 
-    file = embeddings_path(adapter.name)
     if args.search:
-        for i, score in search(Embeddings.load(file), model(), args.search, args.count):
+        parts = [Embeddings.load(synth.embeddings) for synth in synths_here]
+        everything = Embeddings(np.concatenate([p.ids for p in parts]), np.concatenate([p.sources for p in parts]), np.vstack([p.vectors for p in parts if len(p.ids)]))
+        for i, score in search(everything, model(), args.search, args.count):
             row = db.execute("SELECT p.name, p.pack, t.category FROM presets p JOIN preset_types t ON t.preset_id = p.id WHERE p.id = ?", (i,)).fetchone()
             print(f"{score:.2f}  {row['name']}  ({row['category'] or 'no type'}, {row['pack']})")
         return
-    s = run(db, adapter.name, model, batch.renders_dir(adapter), file, settings, full=args.full, how=args.layout, log=lambda message: print(message, flush=True))
+    s = run(db, synths_here, model, settings, full=args.full, how=args.layout, log=lambda message: print(message, flush=True))
     print(f"embedded {s.embedded}, already up to date {s.up_to_date}, removed {s.removed}, unreadable {s.unreadable}, newly placed {len(s.placed)}, types guessed {s.guessed}, {s.seconds:.0f} s")
 
 

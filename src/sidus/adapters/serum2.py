@@ -12,14 +12,13 @@ this is an independent implementation. Differences are explained in NOTES.md.
 
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from .. import config
 from . import fxp, xfer
-from .base import PresetInfo, RenderProtocol, RenderResult
+from .base import PresetInfo, RenderProtocol, RenderResult, scan_library
 from .vst3_host import StateRejected, Vst3Host
 from .xfer import Container
 
@@ -183,27 +182,6 @@ def serum1_installed() -> bool:
     return bool(vst3) and Path(vst3).exists()
 
 
-def _scan(root: Path, pack: str | None = None) -> list[PresetInfo]:
-    """Preset files under one library. Without `pack`, the top folders are the packs."""
-
-    def fail(error: OSError):
-        # os.walk skips unreadable folders by default, and their presets would then
-        # look deleted.
-        raise error
-
-    found = []
-    for directory, _, files in os.walk(root, onerror=fail):
-        parts = Path(directory).relative_to(root).parts
-        top, below = (pack, parts) if pack else (parts[0] if parts else "", parts[1:])
-        for file in files:
-            path = Path(directory, file)
-            if path.suffix.lower() in PRESET_SUFFIXES and not file.startswith("."):
-                found.append(PresetInfo(path, path.stem, top, "/".join(below), path.stat().st_mtime_ns))
-    if not found:
-        raise FileNotFoundError(f"no preset in {root}: is the library still there?")
-    return sorted(found, key=lambda info: info.path)
-
-
 class Serum2Adapter:
     """Adapter facade. `fl_export` arrives in phase 5."""
 
@@ -219,7 +197,7 @@ class Serum2Adapter:
 
     def scan(self) -> list[PresetInfo]:
         """Every preset file of the Serum 2 library, then of Serum 1's, without opening any."""
-        return _scan(self.root) + (_scan(self.serum1_root, SERUM1_PACK) if self.serum1_root else [])
+        return scan_library(self.root, PRESET_SUFFIXES) + (scan_library(self.serum1_root, PRESET_SUFFIXES, SERUM1_PACK) if self.serum1_root else [])
 
     def metadata(self, path: Path) -> dict:
         if path.suffix.lower() == ".fxp":

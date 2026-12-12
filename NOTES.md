@@ -563,3 +563,55 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
   conversion de vieux preset à confirmer sur les 249.
 - Rendus (note 48, 2 s tenue, 6 s en tout) : tous différents de l'init (écart maximal 0,73 à 1,62) ; RMS 0,259
   (« Remedial Shikari »), 0,197 (« C - Bass 16 »), 0,019 (« C - Snare 01 »), init 0,084.
+
+### Vieux presets mis à jour par Vital (rendu des 249, 2026-12-12)
+- Rendu des 249 dans une base jetable (`data/work/phase6_survey.db`, supprimée ensuite) pour mesurer les écarts
+  avant de fixer la règle : aucun échec, 13 presets signalés. Les 173 presets enregistrés par Vital 1.5.5 sont relus
+  à l'identique ; tous les écarts viennent de presets plus anciens (0.6.1 à 1.0.0), au plus 5 réglages par preset :
+  - `osc_N_stack_style` décalé de 1 (9 → 10, 10 → 11, 5 → 6), 8 fois dans des presets de 0.8.5 et 1.0.0 : un style
+    d'empilement inséré dans la liste ;
+  - `chorus_damping` disparu (3 presets 0.6.x), `flanger_center` recalculé (0 → 53,69 ; -15,36 → 38,33) ;
+  - `filter_N_style` 1 → 0 (2 presets 0.8.x), `osc_3_spectral_morph_type` 10 → 7, deux `modulation_N_amount`
+    divisés par 2,67 (0.6.4) ;
+  - rapports de compresseur ramenés à 1,0 (1,0025 et 1,0059).
+- Règle retenue (`vital.VitalHost`) : quand le preset a été enregistré par une version plus ancienne que le Vital qui
+  le relit, les écarts sont des conversions (`converted` dans `read_back`), pas des doutes, tant qu'ils restent sous
+  5 % des réglages. Sinon, ou pour un preset de la version courante, ce sont des `mismatches` et le rendu est signalé.
+  Un preset que Vital n'a pas pris du tout (état resté celui de l'init) est refusé, comme pour Serum.
+
+### Rendu des 249 (`scripts/phase6.py`, rapports `data/reports/vital_sample.html` et `vital_full.html`)
+- Échantillon `data/sample/vital/` : 20 presets copiés (styles et versions variés, dont 0.6.1 et 1.0.0), base à part.
+  20 rendus en 8 s, identiques une fois refaits un par un.
+- Bibliothèque complète, dans `data/sidus.db` : 249 corrects sur 249 (100 %), aucun signalé, 13 avec des conversions,
+  71 s à 8 en parallèle (2,2 s par rendu en moyenne sous cette charge, 5,8 s au plus). 40 presets refaits un par un :
+  identiques. 327 fichiers de `~/Music/Vital` et `~/Library/Application Support/vital` comparés avant et après
+  (taille et date) : inchangés. `~/Library/Application Support/vital` rejoint `[safety] read_only`.
+- Types : 238 par le style de Vital (rangé comme tag), 5 par le nom, 6 sans type. Basses 105, pads 28,
+  percussions 26, effets 26, séquences 23, leads 16, claviers 16, autres 3.
+
+### Une seule carte pour Serum et Vital (6b)
+- `sidus.synths.installed()` : Serum 2 si son VST3 est là, Vital si son VST3 et son dossier de presets sont là
+  (Vital seul suffit). Index, rendu, analyse et rafraîchissement bouclent sur cette liste ; `--synth` pour en
+  choisir un dans `sidus.index` et `sidus.batch`.
+- `analyze.run` prend la liste des synthés : une empreinte par synthé (`data/embeddings/<synthé>.npy`), puis
+  voisins, types devinés et positions calculés sur l'ensemble.
+- Copie de sécurité avant l'arrivée de Vital : `data/work/before-vital/` (base, carte, empreintes).
+- `python -m sidus.refresh` : 249 sons entendus et placés en 17 s (modèle compris). Les 2 111 points Serum n'ont pas
+  bougé (déplacement maximal 0,0, positions comparées à la copie). Carte : 2 360 presets.
+- Mélange : 245 presets Vital sur 249 ont au moins un Serum parmi leurs 10 plus proches ; 883 presets Serum sur
+  2 111 ont au moins un Vital parmi les leurs.
+- Fichiers en double : 71 presets Vital sont deux fois sur le disque (packs « Confusion » et « Consciousness Vital
+  Free Pack », même sha1), contre 4 paires seulement chez Serum. Les deux copies restent sur la carte, mais la liste
+  des voisins (`mapdata.build`) ne nomme chaque son qu'une fois, et jamais la copie du preset lui-même. Avant, le
+  premier voisin de « C - Bass 16 » était sa propre copie et chaque voisin suivant venait deux fois. Il reste 13
+  voisins au moins par preset Vital (18 en médiane), pour 10 affichés.
+- Page d'écoute des voisins : `data/reports/vital_neighbours.html` (12 presets au hasard, 6 voisins chacun ; lien
+  `data/reports/renders` vers `data/renders` pour jouer les rendus sans les recopier).
+
+### Côté plugin (6c)
+- La page n'affiche dans le filtre que les synthés présents sur la carte : Tous, Serum 2, Serum 1, Vital. Le nom du
+  synthé entre dans la recherche (« vital » trouve les presets Vital). La fiche dit « Glisse ce cadre sur Vital »
+  pour un preset Vital.
+- Rien à changer en C++ : le plugin trouve le fichier et le rendu d'un preset par la colonne `plugin` de la base.
+- Vérifié dans l'aperçu du navigateur : 4 boutons (2 360, 1 032, 1 079 et 249 presets), filtre Vital à « 249 sur
+  2 360 presets », fiche et voisins d'un preset Vital, aucune erreur dans la console.

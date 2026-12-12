@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -58,3 +59,28 @@ class Adapter(Protocol):
         ...
 
     def render(self, path: Path | None, out_path: Path, protocol: RenderProtocol) -> RenderResult: ...
+
+
+def scan_library(root: Path, suffixes: frozenset[str], pack: str | None = None, *, allow_empty: bool = False) -> list[PresetInfo]:
+    """Preset files under one library, by lower-case suffix. Without `pack`, the top folders
+    are the packs. An empty library raises unless `allow_empty`: it usually means a library
+    that moved, and its presets would then look deleted."""
+
+    def fail(error: OSError):
+        # os.walk skips unreadable folders by default, and their presets would then
+        # look deleted.
+        raise error
+
+    if not root.is_dir():
+        raise FileNotFoundError(f"preset folder not found: {root}")
+    found = []
+    for directory, _, files in os.walk(root, onerror=fail):
+        parts = Path(directory).relative_to(root).parts
+        top, below = (pack, parts) if pack else (parts[0] if parts else "", parts[1:])
+        for file in files:
+            path = Path(directory, file)
+            if path.suffix.lower() in suffixes and not file.startswith("."):
+                found.append(PresetInfo(path, path.stem, top, "/".join(below), path.stat().st_mtime_ns))
+    if not found and not allow_empty:
+        raise FileNotFoundError(f"no preset in {root}: is the library still there?")
+    return sorted(found, key=lambda info: info.path)

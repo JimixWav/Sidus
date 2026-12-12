@@ -2,6 +2,9 @@
 
 Usage: .venv/bin/python -m sidus.refresh [--reorganise] [--yes]
 
+Every installed synth goes on the same map (sidus.synths): Serum 2, with the Serum 1 presets
+of its library, and Vital.
+
 The plug-in's « Rafraîchir » button starts it in the background (`--background`); it runs
 just as well by hand. One refresh at a time: a second one leaves at once, without touching
 anything. Progress goes to data/plugin/refresh.json, which the plug-in reads. Stopped or
@@ -31,29 +34,32 @@ import time
 import traceback
 from pathlib import Path
 
-from . import analyze, batch, clap, config, index, mapdata, render
+from . import analyze, batch, clap, config, index, mapdata, render, synths
 from .progress import Status, lock, now, paths
 from .adapters.base import Adapter
-from .adapters.serum2 import Serum2Adapter
 
 MODEL_LOAD_S = 20  # loading CLAP, when there is something to hear
 EMBED_S = 0.05     # per new render, on the GPU (NOTES.md, phase 3)
 
 
-def estimate_s(db: sqlite3.Connection, plugin: str, count: int, workers: int) -> float:
-    """Rough time to render and hear `count` presets, from the past renders. It errs on the
-    long side: those were timed with 8 renders at once, which slows each one down."""
+def estimate_s(db: sqlite3.Connection, todo: dict[str, int], workers: int) -> float:
+    """Rough time to render and hear `todo` (presets per synth), from the past renders. It errs
+    on the long side: those were timed with 8 renders at once, which slows each one down."""
+    count = sum(todo.values())
     if not count:
         return 0.0
-    each = db.execute(
-        "SELECT avg(r.seconds) FROM renders r JOIN presets p ON p.id = r.preset_id WHERE p.plugin = ? AND r.status != 'failed'", (plugin,)
-    ).fetchone()[0]
-    return count * (each or 1.5) / workers + MODEL_LOAD_S + count * EMBED_S
+    rendering = 0.0
+    for plugin, number in todo.items():
+        each = db.execute(
+            "SELECT avg(r.seconds) FROM renders r JOIN presets p ON p.id = r.preset_id WHERE p.plugin = ? AND r.status != 'failed'", (plugin,)
+        ).fetchone()[0]
+        rendering += number * (each or 1.5)
+    return rendering / workers + MODEL_LOAD_S + count * EMBED_S
 
 
 def refresh(
     db: sqlite3.Connection,
-    adapter: Adapter,
+    adapters: list[Adapter],
     model,
     status: Status,
     *,
@@ -68,31 +74,44 @@ def refresh(
     confirmed: bool = False,
     log=lambda message: None,
 ) -> str:
-    """Every step, in order. Returns the final state: done or confirm."""
+    """Every step, in order, for every synth. `renders` and `embeddings` hold a folder, or a
+    file, per synth. Returns the final state: done or confirm."""
     status.update(state="running", step="index")
-    found = index.update(db, adapter)
-    status.update(found={"new": found.new, "updated": found.updated, "missing": found.missing})
-    log(f"index: {found.new} new, {found.updated} updated, {found.missing} missing, {found.unchanged} unchanged")
+    found = {"new": 0, "updated": 0, "missing": 0}
+    for adapter in adapters:
+        summary = index.update(db, adapter)
+        for key in found:
+            found[key] += getattr(summary, key)
+        log(f"index {adapter.name}: {summary.new} new, {summary.updated} updated, {summary.missing} missing, {summary.unchanged} unchanged")
+    status.update(found=found)
 
-    todo = batch.pending(db, adapter.name, render_settings, renders)
-    estimate = estimate_s(db, adapter.name, len(todo), workers)
-    status.update(to_render=len(todo), estimate_s=round(estimate))
+    todo = {a.name: len(batch.pending(db, a.name, render_settings, renders / a.name)) for a in adapters}
+    total, estimate = sum(todo.values()), estimate_s(db, todo, workers)
+    status.update(to_render=total, estimate_s=round(estimate))
     if estimate > confirm_above_s and not confirmed:
-        log(f"{len(todo)} presets to render, about {estimate / 60:.0f} min: waiting for --yes")
+        log(f"{total} presets to render, about {estimate / 60:.0f} min: waiting for --yes")
         status.update(state="confirm", step="")
         return "confirm"
-    if todo:
-        status.update(step="render", done=0, total=len(todo))
-        rendered = batch.run(
-            db, adapter, render_settings, renders, workers, log=log, progress=lambda done, total: status.update(often=True, done=done, total=total)
-        )
-        status.update(done=len(todo), rendered={"ok": rendered.ok, "flagged": rendered.flagged, "failed": rendered.failed})
-        log(f"render: ok {rendered.ok}, flagged {rendered.flagged}, failed {rendered.failed}, {rendered.seconds:.0f} s")
+    if total:
+        status.update(step="render", done=0, total=total)
+        done, rendered = 0, batch.Summary()
+        for adapter in adapters:
+            if not todo[adapter.name]:
+                continue
+            part = batch.run(
+                db, adapter, render_settings, renders / adapter.name, workers, log=log,
+                progress=lambda count, _, before=done: status.update(often=True, done=before + count, total=total),
+            )
+            done += todo[adapter.name]
+            for key in ("ok", "flagged", "failed"):
+                setattr(rendered, key, getattr(rendered, key) + getattr(part, key))
+            log(f"render {adapter.name}: ok {part.ok}, flagged {part.flagged}, failed {part.failed}, {part.seconds:.0f} s")
+        status.update(done=total, rendered={"ok": rendered.ok, "flagged": rendered.flagged, "failed": rendered.failed})
 
     placed_before = {i for (i,) in db.execute("SELECT preset_id FROM sounds WHERE x IS NOT NULL")}
     status.update(step="analyze", done=0, total=0)
     analysed = analyze.run(
-        db, adapter.name, model, renders, embeddings, analysis_settings, how="reorganise" if reorganise else "keep",
+        db, analyze.libraries(adapters, renders, embeddings), model, analysis_settings, how="reorganise" if reorganise else "keep",
         log=log, progress=lambda done, total: status.update(often=True, done=done, total=total),
     )
     log(f"analysis: {analysed.embedded} heard, {len(analysed.placed)} placed, {analysed.removed} removed, {analysed.seconds:.0f} s")
@@ -148,11 +167,11 @@ def main() -> int:
             loaded.append(clap.Clap(settings.model))
         return loaded[0]
 
-    adapter, options = Serum2Adapter(), config.load()["refresh"]
+    options = config.load()["refresh"]
     try:
         state = refresh(
-            analyze.connect(), adapter, model, status,
-            renders=batch.renders_dir(adapter), embeddings=analyze.embeddings_path(adapter.name), map_file=mapdata.map_path(),
+            analyze.connect(), synths.installed(), model, status,
+            renders=config.data_dir() / "renders", embeddings=config.data_dir() / "embeddings", map_file=mapdata.map_path(),
             render_settings=batch.Settings.load(), analysis_settings=settings,
             workers=options["workers"], confirm_above_s=options["confirm_above_s"],
             reorganise=args.reorganise, confirmed=args.yes, log=log,

@@ -18,8 +18,9 @@ def run(job: dict) -> dict:
 
     from .adapters.serum1 import Serum1Host
     from .adapters.serum2 import Serum2Host
+    from .adapters.vital import VitalHost
 
-    hosts = {"serum1": Serum1Host, "serum2": Serum2Host}
+    hosts = {"serum1": Serum1Host, "serum2": Serum2Host, "vital": VitalHost}
     plugin = job["plugin"]
     if plugin not in hosts:
         raise ValueError(f"unknown plugin {plugin!r}")

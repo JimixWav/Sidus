@@ -19,6 +19,15 @@ from .progress import write_json as write
 from .reasons import french
 
 FORMAT = 1  # bumped when the page must change to read the file
+SERUM1, SERUM2, VITAL = 1, 2, 3  # the page's codes for the synths: "s" of each point
+
+
+def synth(plugin: str, path: str) -> int:
+    """Which synth plays a preset. The Serum 2 library also holds Serum 1 presets: the
+    extension tells them apart."""
+    if plugin == "vital":
+        return VITAL
+    return SERUM1 if path.lower().endswith(".fxp") else SERUM2
 
 
 def map_path() -> Path:
@@ -27,9 +36,12 @@ def map_path() -> Path:
 
 def build(db: sqlite3.Connection) -> dict:
     """Every preset that has a place on the map, with all its stored neighbours (by id, closest first):
-    the page shows the first ten that pass its filters."""
+    the page shows the first ten that pass its filters.
+
+    A file can be in two packs at once (71 Vital presets on this Mac): both copies stay on the
+    map, but a list of neighbours names each sound once, and never the preset's own copy."""
     rows = db.execute(
-        "SELECT p.id, p.name, p.pack, p.author, p.path, p.tags, t.category, t.category_source, r.status, r.reason,"
+        "SELECT p.id, p.plugin, p.sha1, p.name, p.pack, p.author, p.path, p.tags, t.category, t.category_source, r.status, r.reason,"
         " s.brightness_hz, s.attack_s, s.sustain_s, s.x, s.y"
         " FROM sounds s JOIN presets p ON p.id = s.preset_id JOIN renders r ON r.preset_id = p.id"
         " JOIN preset_types t ON t.preset_id = p.id"
@@ -37,9 +49,12 @@ def build(db: sqlite3.Connection) -> dict:
     ).fetchall()
     placed = {r["id"] for r in rows}
     near: dict[int, list[int]] = {i: [] for i in placed}
+    sound = {r["id"]: r["sha1"] or f"#{r['id']}" for r in rows}  # same file, same sound
+    heard: dict[int, set[str]] = {i: {sound[i]} for i in placed}
     for i, neighbour in db.execute("SELECT preset_id, neighbour_id FROM neighbours ORDER BY preset_id, rank"):
-        if i in near and neighbour in placed:
+        if i in near and neighbour in placed and sound[neighbour] not in heard[i]:
             near[i].append(neighbour)
+            heard[i].add(sound[neighbour])
     points = [
         {
             "i": r["id"],
@@ -48,7 +63,7 @@ def build(db: sqlite3.Connection) -> dict:
             "au": r["author"],
             "c": r["category"] or "",
             "g": int(r["category_source"] == "guessed"),
-            "s": 1 if r["path"].lower().endswith(".fxp") else 2,  # the extension decides the synth
+            "s": synth(r["plugin"], r["path"]),
             "w": french(r["reason"]) if r["status"] != "ok" else "",
             "t": json.loads(r["tags"]),
             "b": round(r["brightness_hz"]),

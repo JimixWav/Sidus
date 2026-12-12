@@ -45,3 +45,21 @@ def test_the_file_is_replaced_in_one_piece(lib, tmp_path):
     mapdata.write(mapdata.build(lib.db), path)
     assert len(json.loads(path.read_text(encoding="utf-8"))["points"]) == len(lib.ids)
     assert not path.with_suffix(".partial").exists()
+
+
+def test_the_page_tells_the_synths_apart():
+    assert mapdata.synth("serum2", "/Presets/A.SerumPreset") == mapdata.SERUM2
+    assert mapdata.synth("serum2", "/Presets/B.FXP") == mapdata.SERUM1
+    assert mapdata.synth("vital", "/Vital/Pack/Presets/C.vital") == mapdata.VITAL
+
+
+def test_a_file_in_two_packs_is_a_neighbour_once(lib):
+    lib.run()
+    with lib.db:  # "BA - B" becomes a copy of "BA - A", as if the same file sat in two packs
+        lib.db.execute("UPDATE presets SET sha1 = (SELECT sha1 FROM presets WHERE id = ?) WHERE id = ?", (lib.ids["BA - A"], lib.ids["BA - B"]))
+    points = {p["n"]: p for p in mapdata.build(lib.db)["points"]}
+    names = {p["i"]: p["n"] for p in points.values()}
+    assert {"BA - A", "BA - B"} <= set(points)  # both copies stay on the map
+    assert "BA - B" not in [names[i] for i in points["BA - A"]["nn"]]
+    copies = [names[i] for i in points["BA - C"]["nn"] if names[i] in ("BA - A", "BA - B")]
+    assert len(copies) == 1

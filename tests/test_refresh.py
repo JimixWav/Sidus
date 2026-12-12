@@ -9,10 +9,12 @@ import numpy as np
 import pytest
 
 from sidus import analyze, config, mapdata, refresh
+from sidus.adapters.vital import VitalAdapter
 
 from test_analyze import SETTINGS as ANALYSIS, FakeModel, spread
 from test_batch import SETTINGS as RENDER, FakeSynth, tone
 from test_index import make_preset
+from test_vital import make_preset as make_vital
 
 LOW, HIGH = {"BA - A": 100, "BA - B": 110, "BA - C": 120}, {"PL - A": 2000, "PL - B": 2100, "PL - C": 2200}
 
@@ -32,13 +34,13 @@ def lib(tmp_path, monkeypatch):
             (root / f"{name}.SerumPreset").write_bytes(make_preset(name))
             synth.sounds[name] = tone(freq)
 
-    def run(**options):
+    def run(synths=None, **options):
         synth.played.clear()
         model.clips = 0
         status = refresh.Status(status_file, state="running")
         options = {"workers": 2, "confirm_above_s": 3600} | options
         state = refresh.refresh(
-            db, synth, model, status, renders=tmp_path / "renders", embeddings=tmp_path / "serum2.npy", map_file=map_file,
+            db, synths or [synth], model, status, renders=tmp_path / "renders", embeddings=tmp_path, map_file=map_file,
             render_settings=RENDER, analysis_settings=ANALYSIS, **options,
         )
         return state, json.loads(status_file.read_text())
@@ -147,7 +149,7 @@ def test_stop_ends_the_renders_under_way(lib):
 def home(tmp_path, monkeypatch):
     """main() as the plug-in starts it, with data/ in a temporary folder."""
     monkeypatch.setattr(config, "data_dir", lambda: tmp_path)
-    monkeypatch.setattr(refresh, "Serum2Adapter", lambda: FakeSynth(tmp_path / "Presets"))
+    monkeypatch.setattr(refresh.synths, "installed", lambda: [FakeSynth(tmp_path / "Presets")])
     return tmp_path
 
 
@@ -174,9 +176,46 @@ def test_a_second_refresh_leaves_the_first_one_alone(home, monkeypatch):
     held.close()
 
 
+class FakeVital(VitalAdapter):
+    """Vital, playing what `sounds` says, like the fake Serum."""
+
+    def __init__(self, root):
+        super().__init__(root)
+        self.sounds, self.info, self.played = {}, {}, []
+
+    render = FakeSynth.render
+
+
+def test_vital_presets_join_the_serum_map(lib, tmp_path):
+    lib.run()
+    before = lib.positions()
+    presets = tmp_path / "Vital" / "Pack" / "Presets"
+    presets.mkdir(parents=True)
+    vital = FakeVital(tmp_path / "Vital")
+    for name, style, freq in (("Deep", "Bass", 112), ("Shiny", "", 2120)):
+        (presets / f"{name}.vital").write_bytes(make_vital(style))
+        vital.sounds[name] = tone(freq)
+    state, status = lib.run(synths=[lib.synth, vital])
+    assert state == "done" and sorted(vital.played) == ["Deep", "Shiny"] and lib.synth.played == []
+    assert status["found"]["new"] == 2 and status["rendered"]["ok"] == 2 and status["on_map"] == 8
+    after = lib.positions()
+    assert {i: after[i] for i in before} == before  # the Serum map stays as it was
+    points = {p["n"]: p for p in json.loads(lib.map_file.read_text())["points"]}
+    names = {p["i"]: p["n"] for p in points.values()}
+    assert (points["Deep"]["s"], points["BA - A"]["s"], points["Deep"]["c"]) == (3, 2, "bass")
+    assert {names[i] for i in points["Deep"]["nn"]} == set(LOW)  # its neighbours are Serum basses...
+    assert "Shiny" in {names[i] for i in points["PL - B"]["nn"]}  # ...and Serum presets see Vital ones
+    # Nothing new: neither synth plays, and the model is not even loaded.
+    vital.played.clear()
+    state, status = lib.run(synths=[lib.synth, vital])
+    assert state == "done" and vital.played == [] and status["to_render"] == 0 and lib.model.clips == 0
+
+
 def test_the_estimate_uses_past_renders(lib):
     lib.run()
     with lib.db:
         lib.db.execute("UPDATE renders SET seconds = 2")
-    assert refresh.estimate_s(lib.db, "serum2", 0, 4) == 0
-    assert refresh.estimate_s(lib.db, "serum2", 100, 4) == pytest.approx(100 * 2 / 4 + refresh.MODEL_LOAD_S + 100 * refresh.EMBED_S)
+    assert refresh.estimate_s(lib.db, {"serum2": 0}, 4) == 0
+    assert refresh.estimate_s(lib.db, {"serum2": 100}, 4) == pytest.approx(100 * 2 / 4 + refresh.MODEL_LOAD_S + 100 * refresh.EMBED_S)
+    # A synth never rendered before counts 1.5 s a preset; the model loads once.
+    assert refresh.estimate_s(lib.db, {"serum2": 100, "vital": 40}, 4) == pytest.approx((100 * 2 + 40 * 1.5) / 4 + refresh.MODEL_LOAD_S + 140 * refresh.EMBED_S)
