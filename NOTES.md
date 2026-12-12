@@ -727,4 +727,7 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
   navigateur de presets de Vital) et la page dit quoi faire dans Vital. Aide de la page et LISEZMOI corrigés.
   Vérifié dans l'aperçu (« Banana Wob » : bouton et consigne ; un preset Serum inchangé), tests du plugin (deux
   éditions) et 246 tests Python verts. `dist/Sidus-0.1.3.pkg` : 33 Mo, sha256 `50a5a563…cf569af`, signature
-  valide, même identifiant « Smap ». Presse-papiers dans FL : pas encore essayé.
+  valide, même identifiant « Smap ».
+- Essai de la 0.1.3 dans FL par l'utilisateur, installée par-dessus la 0.1.2 (carte gardée) : « Oui, ça marche ».
+  `plugin.log` : édition 0.1.3 ouverte à 16 h 55 min 16 s, « copy name C - Bass 22 - Deep SUB » à 16 h 55 min 28 s,
+  « copy name Banana Wob » à 16 h 55 min 53 s ; le nom collé dans la recherche de Vital y retrouve le preset.
