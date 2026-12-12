@@ -698,3 +698,13 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
   « Smap » : FL le reconnaît sous sa fiche existante.
 - Limite : une installation 0.1.0 ou 0.1.1 déjà construite n'ajoute pas Vital à son « Rafraîchir » (ses réglages ont
   `[vital]` vide). Pour 0.2.0.
+
+### Essai de la 0.1.2 dans FL par l'utilisateur (2026-12-12 après-midi, journaux lus sans rien changer)
+- Installée à neuf après le nettoyage. Sidus ouvert dans FL à 14 h 57, « Construire la carte » à 14 h 58 min 07 s :
+  un seul premier lancement (`plugin.log`), la correction de la 0.1.1 tient en vrai.
+- Bibliothèques Python en 38 s, modèle en 12 s. 2 115 presets Serum et 249 Vital trouvés. Rendu Serum en 963 s
+  (2 102 corrects, 9 à vérifier, les 2 kits muets en échec), Vital en 115 s (249 corrects). Analyse en 123 s.
+  Carte de 2 360 presets (1 032 Serum 2, 1 079 Serum 1, 249 Vital) à 15 h 19 min 07 s : 21 min en tout.
+- Les 249 presets Vital ont un preset Serum parmi leurs 10 premiers voisins (`nn` de `map.json`).
+- L'utilisateur : « Oui, Vital marche ». Aucun glisser n'apparaît dans `plugin.log` après 14 h 58 : le glisser d'un
+  preset sur la fenêtre de Vital reste à essayer.
