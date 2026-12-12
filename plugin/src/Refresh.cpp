@@ -1,5 +1,7 @@
 #include "Refresh.h"
 
+#include "Edition.h"
+
 #include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
@@ -41,33 +43,84 @@ juce::var Refresh::status() const
     return parsed;
 }
 
-juce::String Refresh::start (bool reorganise, bool confirmed) const
+Refresh::Files Refresh::forEdition (const juce::File& home, const juce::File& status, const juce::File& lock, const juce::File& log)
+{
+    Files files { home, status, lock, log, {}, {} };
+    files.environment.set ("SIDUS_HOME", home.getFullPathName());
+
+    if (Edition::installed)
+    {
+        // The installer's Python, with the installer's copy of the sidus package.
+        const auto install = Edition::installDir();
+        files.command = { install.getChildFile ("runtime/bin/python3").getFullPathName(), "-m", "sidus.setup",
+                          "--install-dir", install.getFullPathName(), "--background" };
+        files.environment.set ("PYTHONPATH", install.getChildFile ("sidus.whl").getFullPathName());
+    }
+    else
+    {
+        files.command = { home.getChildFile (".venv/bin/python").getFullPathName(), "-m", "sidus.refresh", "--background" };
+    }
+
+    return files;
+}
+
+juce::StringArray Refresh::options (bool reorganise, bool confirmed)
+{
+    juce::StringArray result;
+
+    if (reorganise)
+        result.add ("--reorganise");
+    if (confirmed)
+        result.add ("--yes");
+    return result;
+}
+
+juce::String Refresh::start (const juce::StringArray& options) const
 {
     if (isRunning())
         return "a refresh is already running";
 
-    if (! files.python.existsAsFile())
-        return "no Python at " + files.python.getFullPathName();
+    if (files.command.isEmpty() || ! juce::File (files.command[0]).existsAsFile())
+        return "no Python at " + files.command[0];
 
-    files.log.getParentDirectory().createDirectory();
+    if (! files.home.createDirectory() || ! files.log.getParentDirectory().createDirectory())
+        return "cannot create " + files.log.getParentDirectory().getFullPathName();
 
     // A shell starts the refresh in the background and leaves at once: the refresh is then
     // nobody's child in FL, so it leaves no zombie behind and survives FL quitting.
-    std::vector<std::string> args { "/bin/sh", "-c",
-                                    "cd \"$1\" || exit 1; python=\"$2\"; shift 2; \"$python\" -m sidus.refresh --background \"$@\" &",
-                                    "sidus-refresh",
-                                    files.home.getFullPathName().toStdString(),
-                                    files.python.getFullPathName().toStdString() };
-    if (reorganise)
-        args.push_back ("--reorganise");
-    if (confirmed)
-        args.push_back ("--yes");
+    std::vector<std::string> args { "/bin/sh", "-c", "cd \"$1\" || exit 1; shift; \"$@\" &", "sidus-refresh",
+                                    files.home.getFullPathName().toStdString() };
+
+    for (const auto& arg : files.command)
+        args.push_back (arg.toStdString());
+    for (const auto& arg : options)
+        args.push_back (arg.toStdString());
 
     std::vector<char*> argv;
 
     for (auto& arg : args)
         argv.push_back (arg.data());
     argv.push_back (nullptr);
+
+    // The plug-in's environment, with ours instead of any variable of the same name.
+    std::vector<std::string> variables;
+
+    for (auto** variable = environ; *variable != nullptr; ++variable)
+    {
+        const auto entry = juce::String::fromUTF8 (*variable);
+
+        if (! files.environment.containsKey (entry.upToFirstOccurrenceOf ("=", false, false)))
+            variables.emplace_back (*variable);
+    }
+
+    for (const auto& key : files.environment.getAllKeys())
+        variables.push_back ((key + "=" + files.environment[key]).toStdString());
+
+    std::vector<char*> envp;
+
+    for (auto& variable : variables)
+        envp.push_back (variable.data());
+    envp.push_back (nullptr);
 
     posix_spawn_file_actions_t actions;
     posix_spawnattr_t attributes;
@@ -80,7 +133,7 @@ juce::String Refresh::start (bool reorganise, bool confirmed) const
     posix_spawn_file_actions_adddup2 (&actions, 1, 2);
 
     pid_t shell = 0;
-    const auto error = posix_spawn (&shell, "/bin/sh", &actions, &attributes, argv.data(), environ);
+    const auto error = posix_spawn (&shell, "/bin/sh", &actions, &attributes, argv.data(), envp.data());
     posix_spawn_file_actions_destroy (&actions);
     posix_spawnattr_destroy (&attributes);
 

@@ -456,3 +456,69 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
   - glisser-déposer des deux nouveaux presets vers Serum réussi (00:33:25 et 00:34:17 pour les originaux, puis les
     nouveaux après le rafraîchissement).
 - Non essayés dans FL : Arrêter, Réorganiser, les favoris.
+
+## 2026-12-12, phase 7a : version Mac à installer
+
+### Décisions
+- Gratuit et communautaire (l'utilisateur, 2026-12-12) : tout le projet sous AGPL-3.0-or-later (`LICENSE`, texte
+  officiel de gnu.org, sha256 `0d96a4ff…abcb0`), JUCE utilisé sous AGPLv3, aucun service payant, donc ni signature
+  Developer ID ni notarisation. Crédits dans `THIRD_PARTY.md`.
+- Pas de `uv` finalement : le `.pkg` embarque un Python autonome (python-build-standalone, celui qu'utilise uv),
+  et `sidus.setup` installe les bibliothèques avec le `pip` de ce Python. Une pièce de moins, même résultat.
+
+### Ce que l'installé fige, et d'où
+- `packaging/requirements.lock` (`scripts/package.py lock`) : les 56 bibliothèques dont `sidus` a besoin, aux
+  versions du `.venv` du projet, avec l'empreinte de chaque wheel Apple Silicon et Python 3.12 publié sur PyPI.
+  `pip --require-hashes --only-binary :all: --no-deps` refuse tout le reste.
+  - **torch 2.15.0 n'existe que pour macOS 14 et plus** (`macosx_14_0_arm64`) : le `.pkg` exige donc macOS 14.
+    Les autres demandent au plus macOS 12 (llvmlite, numba, scikit-learn, scipy).
+  - `setuptools` en fait partie : torch le demande.
+- `packaging/model.json` (`scripts/package.py model`) : les 8 fichiers du modèle CLAP, 780 Mo, à la révision
+  complète `195c3a3e68faebb3e2088b9a79e79b43ddbda76b` (licence `apache-2.0` lue dans l'API de Hugging Face).
+  Preuve que nos fichiers sont ceux de Hugging Face : l'empreinte sha256 LFS pour `pytorch_model.bin`, et le
+  sha1 « blob » de git pour les petits fichiers, recalculés sur `data/models/` et comparés à
+  `api/models/…/tree/<révision>`. Le dossier `.cache` laissé par le téléchargement est ignoré.
+- Python de l'installateur : `cpython-3.12.16+20261211-aarch64-apple-darwin-install_only_stripped.tar.gz`,
+  22 738 866 octets, sha256 `3bd0bed8…ce937` (donné par l'API GitHub de python-build-standalone), même version
+  que le `.venv`. 64 Mo une fois décompressé.
+- JUCE : `scripts/plugin.py juce` télécharge `juce-9.0.7-osx.zip` depuis les publications GitHub de JUCE et vérifie
+  le sha256 `e343b0563cf0e36e81b4663d977e28c3d2253347bf2d0b8f6db03d6a2fa48bbb` (celui de notre copie).
+
+### Deux éditions du plugin (`plugin/src/Edition.h`, `-DSIDUS_EDITION`)
+- `dev`, « Sidus Dev », code `Sdev`, bundle `community.sidus.dev`, VST3 seul : lit le dossier du projet. Son
+  paquet garde le nom `Sidus.vst3` pour rester le seul fichier permis dans `~/Library/Audio/Plug-Ins/VST3/`.
+  Changement visible : FL le liste désormais sous le nom « Sidus Dev ».
+- `release`, « Sidus », code `Smap`, bundle `community.sidus.plugin`, VST3 et AU (`aumu Smap Sids`) : données dans
+  `~/Library/Application Support/Sidus`, fichiers de l'installateur dans `/Library/Application Support/Sidus`.
+- La page est désormais intégrée au plugin (`juce_add_binary_data`), dans les deux éditions.
+- Pièges :
+  - JUCE trouve `~/Library` par `NSHomeDirectory()`, qui suit la variable `CFFIXED_USER_HOME`. Preuve : la version
+    installée chargée dans DawDreamer avec `CFFIXED_USER_HOME=<scratchpad>/fakehome` a écrit son journal dans
+    `fakehome/Library/Application Support/Sidus/data/logs/plugin.log`, et `~/Library/Application Support/Sidus`
+    n'existe toujours pas. C'est ainsi qu'on l'essaie sans rien écrire chez l'utilisateur.
+  - `juce::JSON::parse` ne lit pas une chaîne seule (`"…"`) : c'est `juce::JSON::fromString`.
+  - `File::replaceWithText` crée un nouveau fichier : il perd le droit d'exécution.
+  - pip n'installe pas un wheel renommé `sidus.whl` (« Invalid wheel filename ») : `sidus.setup` lui rend son nom
+    complet, lu dans le `WHEEL` du paquet, avant de l'installer. Trouvé par l'essai complet ci-dessous.
+  - pip voit la copie de `sidus` de l'installateur (`PYTHONPATH`) et répond « already installed with the same
+    version » sans rien installer dans le nouvel environnement : `sidus.refresh` est ensuite introuvable
+    (`ModuleNotFoundError`). Corrigé : pip et `venv` tournent sans `PYTHONPATH`, et l'environnement n'est déclaré
+    prêt que s'il trouve `sidus.refresh` tout seul. Trouvé par le deuxième essai complet.
+
+### Premier lancement (`src/sidus/setup.py`)
+- Lancé par le plugin avec le Python de l'installateur et `PYTHONPATH=<install>/sidus.whl` (le paquet se charge
+  depuis le zip). Bibliothèque standard seulement : vérifié par un test qui interdit numpy.
+- Étapes, sautées si déjà faites : réglages (`config.toml` du projet comme modèle, chemins de Serum remplacés, le
+  dossier de presets choisi ajouté aux dossiers protégés du rendu), environnement Python (refait si le `.lock`, le
+  paquet ou Python changent), modèle (téléchargement repris en cours de route avec `Range`, empreinte vérifiée).
+  Puis `exec` de `sidus.refresh --yes` : même processus, même verrou, même fichier de progression.
+- Le bouton Rafraîchir de la version installée passe aussi par là : une mise à jour du `.pkg` met l'environnement
+  à jour au rafraîchissement suivant.
+- Sans Serum 1, les `.fxp` sont indexés « unsupported » (« Serum 1 is not installed ») et restent hors de la carte.
+
+### Installateur
+- `dist/Sidus-0.1.0.pkg` : 32 Mo, 87 506 Ko une fois installé. `BundleIsRelocatable` à faux (sinon Installer
+  peut « mettre à jour » un `Sidus.vst3` trouvé ailleurs, comme celui de l'édition dev), `hostArchitectures="arm64"`,
+  macOS 14 minimum, domaine système seulement.
+- `scripts/package.py expand` déballe ce que le `.pkg` installerait dans un dossier quelconque : c'est ce que les
+  essais utilisent, rien n'est installé sur ce Mac.

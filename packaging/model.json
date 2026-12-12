@@ -1,0 +1,49 @@
+{
+ "repo": "laion/larger_clap_music_and_speech",
+ "revision": "195c3a3e68faebb3e2088b9a79e79b43ddbda76b",
+ "licence": "apache-2.0",
+ "folder": "models/larger_clap_music_and_speech",
+ "base_url": "https://huggingface.co/laion/larger_clap_music_and_speech/resolve/195c3a3e68faebb3e2088b9a79e79b43ddbda76b/",
+ "files": [
+  {
+   "name": "config.json",
+   "size": 635,
+   "sha256": "04733de73869ed861b469b275a0f31d04a7004f578234bcc3d080fd38da6c4db"
+  },
+  {
+   "name": "merges.txt",
+   "size": 456318,
+   "sha256": "1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5"
+  },
+  {
+   "name": "preprocessor_config.json",
+   "size": 541,
+   "sha256": "9739f58296aa6f9ac18008fd0150fb2649bc554985fbde86d0a4041c882ac753"
+  },
+  {
+   "name": "pytorch_model.bin",
+   "size": 776444665,
+   "sha256": "b73c5e596fda5b29b522a1ab3f0842977fe2b147bf8b78c2ec5f7ae6267038a1"
+  },
+  {
+   "name": "special_tokens_map.json",
+   "size": 280,
+   "sha256": "06e405a36dfe4b9604f484f6a1e619af1a7f7d09e34a8555eb0b77b66318067f"
+  },
+  {
+   "name": "tokenizer.json",
+   "size": 2108774,
+   "sha256": "dc239041d98de27ffc3975473a1a23e3db4c937b23c138c38bbc66588bd247e5"
+  },
+  {
+   "name": "tokenizer_config.json",
+   "size": 1362,
+   "sha256": "e2eb445cfdbf4711de620cbdf10478b0423950799e85652d9f28da47066ab86d"
+  },
+  {
+   "name": "vocab.json",
+   "size": 798293,
+   "sha256": "ed19656ea1707df69134c4af35c8ceda2cc9860bf2c3495026153a133670ab5e"
+  }
+ ]
+}

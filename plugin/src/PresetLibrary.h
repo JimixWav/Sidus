@@ -14,15 +14,14 @@ struct Paths
 
     juce::File data() const { return home.getChildFile ("data"); }
     juce::File database() const { return data().getChildFile ("sidus.db"); }
-    juce::File ui() const { return home.getChildFile ("plugin").getChildFile ("ui"); }
     juce::File logs() const { return data().getChildFile ("logs"); }
     juce::File pluginData() const { return data().getChildFile ("plugin"); }  // written by sidus.mapdata and the plug-in
     juce::File map() const { return pluginData().getChildFile ("map.json"); }
     juce::File favourites() const { return pluginData().getChildFile ("favourites.json"); }
-    juce::File python() const { return home.getChildFile (".venv").getChildFile ("bin").getChildFile ("python"); }
     juce::File refreshStatus() const { return pluginData().getChildFile ("refresh.json"); }  // written by sidus.refresh
     juce::File refreshLock() const { return pluginData().getChildFile ("refresh.lock"); }
     juce::File refreshLog() const { return logs().getChildFile ("refresh.log"); }
+    juce::File config() const { return home.getChildFile ("config.toml"); }  // written by sidus.setup
     juce::File render (const juce::String& plugin, int presetId) const
     {
         return data().getChildFile ("renders").getChildFile (plugin).getChildFile (juce::String (presetId) + ".flac");

@@ -1,5 +1,8 @@
-# Sidus plug-in: the sound map inside FL Studio.
-# Build with `.venv/bin/python scripts/plugin.py build` (CMake and Ninja live in .venv/).
+# Sidus plug-in: the sound map of Serum 2 presets, inside a DAW.
+# Two editions (plugin/src/Edition.h), chosen with -DSIDUS_EDITION:
+#   dev      "Sidus Dev", VST3, reads the project folder: `.venv/bin/python scripts/plugin.py build`
+#   release  "Sidus", VST3 and AU, for the .pkg: `.venv/bin/python scripts/package.py build`
+# CMake and Ninja live in .venv/.
 
 cmake_minimum_required(VERSION 3.22)
 project(SIDUS VERSION 0.1.0 LANGUAGES C CXX OBJCXX)
@@ -11,23 +14,47 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET 12.0 CACHE STRING "" FORCE)
 
 add_subdirectory(../third_party/JUCE JUCE EXCLUDE_FROM_ALL)
 
-# The plug-in reads the project's data/ and plugin/ui/ folders at run time: a personal
-# build, the path is compiled in (phase 7 will make it a setting).
-get_filename_component(SIDUS_HOME "${CMAKE_CURRENT_SOURCE_DIR}/.." REALPATH)
+set(SIDUS_EDITION dev CACHE STRING "dev or release")
+set_property(CACHE SIDUS_EDITION PROPERTY STRINGS dev release)
+
+if(SIDUS_EDITION STREQUAL "release")
+    set(SIDUS_PLUGIN_NAME "Sidus")
+    set(SIDUS_PLUGIN_CODE Smap)
+    set(SIDUS_BUNDLE_ID "community.sidus.plugin")
+    set(SIDUS_FORMATS VST3 AU)
+    set(SIDUS_WHERE SIDUS_INSTALL_DIR="/Library/Application Support/Sidus")
+elseif(SIDUS_EDITION STREQUAL "dev")
+    # Same bundle name, so it installs as ~/Library/Audio/Plug-Ins/VST3/Sidus.vst3, the only
+    # place the developer allowed (CLAUDE.md); its own name and codes in the hosts.
+    set(SIDUS_PLUGIN_NAME "Sidus Dev")
+    set(SIDUS_PLUGIN_CODE Sdev)
+    set(SIDUS_BUNDLE_ID "community.sidus.dev")
+    set(SIDUS_FORMATS VST3)
+    get_filename_component(SIDUS_PROJECT "${CMAKE_CURRENT_SOURCE_DIR}/.." REALPATH)
+    set(SIDUS_WHERE SIDUS_DEV_HOME="${SIDUS_PROJECT}")
+else()
+    message(FATAL_ERROR "SIDUS_EDITION must be dev or release, not ${SIDUS_EDITION}")
+endif()
 
 set(SIDUS_CORE_SOURCES
     src/Favourites.cpp
     src/PreviewPlayer.cpp
     src/PresetLibrary.cpp
-    src/Refresh.cpp)
+    src/Refresh.cpp
+    src/Setup.cpp)
+
+# The page, built into the plug-in.
+juce_add_binary_data(SidusUi SOURCES ui/index.html ui/map.js ui/bridge.js)
 
 juce_add_plugin(Sidus
     PRODUCT_NAME "Sidus"
+    PLUGIN_NAME "${SIDUS_PLUGIN_NAME}"
+    DESCRIPTION "Sound map of Serum 2 presets"
     COMPANY_NAME "Sidus"
-    BUNDLE_ID "local.sidus.plugin"
+    BUNDLE_ID "${SIDUS_BUNDLE_ID}"
     PLUGIN_MANUFACTURER_CODE Sids
-    PLUGIN_CODE Smap
-    FORMATS VST3
+    PLUGIN_CODE ${SIDUS_PLUGIN_CODE}
+    FORMATS ${SIDUS_FORMATS}
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
@@ -44,7 +71,7 @@ target_sources(Sidus PRIVATE
     src/NativeDrag.mm)
 
 target_compile_definitions(Sidus PUBLIC
-    SIDUS_HOME="${SIDUS_HOME}"
+    ${SIDUS_WHERE}
     JUCE_WEB_BROWSER=1
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
@@ -54,6 +81,7 @@ target_link_libraries(Sidus
     PRIVATE
         juce::juce_audio_utils
         juce::juce_gui_extra
+        SidusUi
         sqlite3
     PUBLIC
         juce::juce_recommended_config_flags
@@ -64,6 +92,7 @@ juce_add_console_app(SidusTests PRODUCT_NAME "SidusTests")
 target_sources(SidusTests PRIVATE ${SIDUS_CORE_SOURCES} tests/main.cpp)
 target_include_directories(SidusTests PRIVATE src)
 target_compile_definitions(SidusTests PRIVATE
+    ${SIDUS_WHERE}
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_USE_FLAC=1

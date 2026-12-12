@@ -1,5 +1,8 @@
 #include "PluginEditor.h"
 
+#include <BinaryData.h>
+
+#include "Edition.h"
 #include "Log.h"
 #include "NativeDrag.h"
 
@@ -8,9 +11,9 @@ namespace sidus
 
 namespace
 {
-juce::String mimeType (const juce::File& file)
+juce::String mimeType (const juce::String& name)
 {
-    const auto extension = file.getFileExtension().toLowerCase();
+    const auto extension = name.fromLastOccurrenceOf (".", true, false).toLowerCase();
 
     if (extension == ".html") return "text/html";
     if (extension == ".js")   return "text/javascript";
@@ -74,27 +77,40 @@ juce::var SidusEditor::describe (int presetId) const
 
 std::optional<juce::WebBrowserComponent::Resource> SidusEditor::provide (const juce::String& url) const
 {
-    const auto root = owner.paths.ui();
-    const auto relative = url.upToFirstOccurrenceOf ("?", false, false).trimCharactersAtStart ("/");
+    auto relative = url.upToFirstOccurrenceOf ("?", false, false).trimCharactersAtStart ("/");
+
+    if (relative.isEmpty())
+        relative = "index.html";
+
+    const auto resource = [] (const void* data, size_t size, const juce::String& name)
+    {
+        const auto* bytes = static_cast<const std::byte*> (data);
+        return juce::WebBrowserComponent::Resource { std::vector<std::byte> (bytes, bytes + size), mimeType (name) };
+    };
 
     // The map exported by sidus.mapdata, read again each time the page asks.
-    const auto file = relative == "data/map.json" ? owner.paths.map()
-                                                   : root.getChildFile (relative.isEmpty() ? "index.html" : relative);
-
-    // Otherwise only the files of plugin/ui/, whatever the page asks for.
-    if ((file != owner.paths.map() && ! file.isAChildOf (root)) || ! file.existsAsFile())
+    if (relative == "data/map.json")
     {
-        log ("page asked for a missing file: " + url);
-        return std::nullopt;
+        juce::MemoryBlock block;
+
+        if (! owner.paths.map().loadFileAsData (block))
+            return std::nullopt;  // no map yet: the page shows the first launch
+        return resource (block.getData(), block.getSize(), relative);
     }
 
-    juce::MemoryBlock block;
+    // Otherwise only the files of plugin/ui/, built into the plug-in.
+    for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
+    {
+        if (relative == BinaryData::getNamedResourceOriginalFilename (BinaryData::namedResourceList[i]))
+        {
+            int size = 0;
+            const auto* data = BinaryData::getNamedResource (BinaryData::namedResourceList[i], size);
+            return resource (data, (size_t) size, relative);
+        }
+    }
 
-    if (! file.loadFileAsData (block))
-        return std::nullopt;
-
-    const auto* bytes = static_cast<const std::byte*> (block.getData());
-    return juce::WebBrowserComponent::Resource { std::vector<std::byte> (bytes, bytes + block.getSize()), mimeType (file) };
+    log ("page asked for a missing file: " + url);
+    return std::nullopt;
 }
 
 juce::WebBrowserComponent::Options SidusEditor::options()
@@ -180,9 +196,37 @@ juce::WebBrowserComponent::Options SidusEditor::options()
         {
             const auto reorganise = args.size() > 0 && (bool) args[0];
             const auto confirmed = args.size() > 1 && (bool) args[1];
-            const auto reason = owner.refresh.start (reorganise, confirmed);
+            const auto reason = owner.refresh.start (Refresh::options (reorganise, confirmed));
             log (reason.isEmpty() ? juce::String ("refresh started") + (reorganise ? ", reorganise" : "") + (confirmed ? ", confirmed" : "")
                                   : "refresh not started: " + reason);
+            done (object ({ { "ok", reason.isEmpty() }, { "reason", reason } }));
+        })
+        .withNativeFunction ("setupStatus", [this] (Args args, Done done)
+        {
+            const auto chosen = args.isEmpty() ? juce::String() : args[0].toString();
+            done (owner.setup.describe (juce::File::isAbsolutePath (chosen) ? juce::File (chosen) : juce::File()));
+        })
+        .withNativeFunction ("chooseFolder", [this] (Args args, Done done)
+        {
+            const auto from = args.isEmpty() || ! juce::File::isAbsolutePath (args[0].toString()) ? juce::File ("/Library/Audio/Presets")
+                                                                                                 : juce::File (args[0].toString());
+            chooser = std::make_unique<juce::FileChooser> ("Dossier des presets Serum 2", from);
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                                  [done] (const juce::FileChooser& c) { done (c.getResult() == juce::File() ? juce::String() : c.getResult().getFullPathName()); });
+        })
+        .withNativeFunction ("setup", [this] (Args args, Done done)
+        {
+            // The first launch: the Python side if needed, then the whole map.
+            const auto chosen = args.isEmpty() ? juce::String() : args[0].toString();
+            const auto presets = juce::File::isAbsolutePath (chosen) ? juce::File (chosen) : juce::File();
+            juce::String reason;
+
+            if (Edition::installed && Setup::countPresets (presets, true) == 0)
+                reason = "no preset in " + chosen;
+            else
+                reason = owner.refresh.start (owner.setup.options (presets));
+
+            log (reason.isEmpty() ? "first launch started, presets " + chosen : "first launch not started: " + reason);
             done (object ({ { "ok", reason.isEmpty() }, { "reason", reason } }));
         })
         .withNativeFunction ("stopRefresh", [this] (Args, Done done)

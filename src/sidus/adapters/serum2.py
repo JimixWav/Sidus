@@ -178,6 +178,11 @@ class Serum2Host(Vst3Host):
         return self.apply(processor, controller, raw=(raw_processor, raw_controller))
 
 
+def serum1_installed() -> bool:
+    vst3 = config.load()["serum1"]["vst3"]
+    return bool(vst3) and Path(vst3).exists()
+
+
 def _scan(root: Path, pack: str | None = None) -> list[PresetInfo]:
     """Preset files under one library. Without `pack`, the top folders are the packs."""
 
@@ -208,7 +213,8 @@ class Serum2Adapter:
         """Without arguments, use both libraries of config.toml."""
         if root is None:
             settings = config.load()
-            root, serum1_root = Path(settings["serum2"]["presets"]), Path(settings["serum1"]["presets"])
+            root, serum1_root = Path(settings["serum2"]["presets"]), settings["serum1"]["presets"]
+            serum1_root = Path(serum1_root) if serum1_root else None  # empty: Serum 1 is not installed
         self.root, self.serum1_root = root, serum1_root
 
     def scan(self) -> list[PresetInfo]:
@@ -217,7 +223,10 @@ class Serum2Adapter:
 
     def metadata(self, path: Path) -> dict:
         if path.suffix.lower() == ".fxp":
-            return {**fxp.read(path.read_bytes()), "tags": [], "status": "indexed", "status_reason": ""}
+            # Only Serum 1 plays these: without it, they stay off the map.
+            playable = serum1_installed()
+            return {**fxp.read(path.read_bytes()), "tags": [], "status": "indexed" if playable else "unsupported",
+                    "status_reason": "" if playable else "Serum 1 is not installed"}
         header = metadata(path)
         is_effect = header.get("product") == "Serum2FX"
         return {

@@ -172,7 +172,7 @@ Un testeur qui a Serum 2 installe Sidus, ouvre le plugin, et la carte de SES pre
      facultatif : sans lui, les .fxp sont ignorés ;
    - vérifier l'espace disque (3 Go environ) ;
    - installer la partie Python : Python 3.12 et les bibliothèques aux versions exactes du projet,
-     vérifiées par empreinte, avec `uv`. Le modèle CLAP (776 Mo, Apache 2.0, révision figée) vient de
+     vérifiées par empreinte (fait avec le Python autonome du `.pkg` et `pip`, plutôt qu'avec `uv`). Le modèle CLAP (776 Mo, Apache 2.0, révision figée) vient de
      Hugging Face et son empreinte est vérifiée ;
    - construire la carte avec le « Rafraîchir » actuel (index, rendu, analyse), progression et Arrêter
      compris. Environ 10 minutes pour 1 660 presets, 4 rendus à la fois. Tout ce qui est fait reste
@@ -180,9 +180,9 @@ Un testeur qui a Serum 2 installe Sidus, ouvre le plugin, et la carte de SES pre
 3. Formats : VST3 (FL Studio, Ableton Live, Cubase, Bitwig, Studio One, Reaper) et AU (Logic Pro,
    GarageBand). AU validée par `auval`.
 4. Installateur `.pkg` (`pkgbuild` et `productbuild`, fournis avec macOS). Il pose `Sidus.vst3` et
-   `Sidus.component` dans `/Library/Audio/Plug-Ins/`, et les fichiers d'installation (`uv`, versions
-   figées, paquet `sidus`) dans `/Library/Application Support/Sidus/`. Taille : 50 Mo environ, le reste
-   se télécharge au premier lancement.
+   `Sidus.component` dans `/Library/Audio/Plug-Ins/`, et les fichiers d'installation (Python autonome,
+   versions figées, paquet `sidus`) dans `/Library/Application Support/Sidus/`. Taille : 32 Mo, le reste
+   (1,1 Go) se télécharge au premier lancement.
 5. Un LISEZMOI court : installer, débloquer le `.pkg` si macOS refuse de l'ouvrir, où trouver les
    journaux en cas de souci.
 6. Ouverture à la communauté :
@@ -247,4 +247,10 @@ des dossiers de presets (`sandbox-exec` n'existe que sur macOS). Plan détaillé
   de leurs originaux. Reste pour finir la phase : une vraie session de travail et la liste de ce qui manque
 - Phase 5 : à faire
 - Phase 6 : à faire
-- Phase 7 : à faire
+- Phase 7 : avancée avant les phases 5 et 6, le 2026-12-12. 7a en cours : `dist/Sidus-0.1.0.pkg` (32 Mo, macOS 14
+  minimum à cause de torch) construit et essayé ici sans rien installer. Premier lancement en partant de zéro sur
+  data/sample/ : bibliothèques en 48 s, modèle en 13 s, 12 presets sur la carte en 53 s (les 11 `.fxp` écartés
+  faute de Serum 1, comme prévu) ; rafraîchissement sans nouveauté en 0,9 s. Version installée chargée dans
+  DawDreamer. Deux défauts trouvés et corrigés par ces essais (nom du paquet, pip trompé par `PYTHONPATH`).
+  Reste pour finir 7a : la validation AU par `auval`, puis l'essai de l'utilisateur sur un Mac qui n'a jamais vu
+  Sidus, dans FL et dans un autre logiciel. 7b (Windows) : à faire

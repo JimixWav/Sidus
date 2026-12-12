@@ -3,6 +3,7 @@
 // "__juce__complete"), rewritten here to keep the page free of build steps.
 // Outside the plug-in (a browser on data/reports/plugin-ui/), `sidus.inPlugin` is false: the
 // map comes through the reports server and sounds play in the browser, to try the page.
+// With `?first` in the address, the page starts with the first launch, played in slow motion.
 "use strict";
 
 const sidus = (() => {
@@ -33,6 +34,19 @@ const sidus = (() => {
     steps.forEach(([step, done], i) => setTimeout(() => { if (fake.running) Object.assign(fake, { step, done, total: 20 }); }, 250 * i));
     setTimeout(() => { if (fake.running) fake = { state: "done", running: false, reorganise, added: reorganise ? [] : [1, 2, 3], found: { new: 3, updated: 0, missing: 1 }, rendered: { ok: 3, flagged: 0, failed: 0 }, finished: new Date().toISOString() }; }, 250 * steps.length);
   }
+  // The first launch, for `?first`: Python, model, then a refresh of 20 presets.
+  const first = new URLSearchParams(location.search).has("first");
+  const where = { edition: "installed", ready: !first, home: "/Users/toi/Library/Application Support/Sidus", serum2: "/Library/Audio/Plug-Ins/VST3/Serum2.vst3",
+                  presets: "/Library/Audio/Presets/Xfer Records/Serum 2 Presets/Presets", presetsExist: true, presetCount: 1660, serum1: "", serum1Presets: "",
+                  serum1Count: 0, freeBytes: 240e9, neededBytes: 3.6e9 };
+  if (first) fake = { };
+  function settingUp() {
+    const steps = [["python", 0, 56], ["python", 20, 56], ["python", 56, 56], ["model", 0, 780e6], ["model", 300e6, 780e6], ["model", 780e6, 780e6], ["index", 0, 0],
+                   ...Array.from({ length: 21 }, (_, i) => ["render", i, 20]), ["analyze", 0, 0], ["map", 0, 0]];
+    fake = { state: "running", running: true, setup: true, step: "" };
+    steps.forEach(([step, done, total], i) => setTimeout(() => { if (fake.running) Object.assign(fake, { step, done, total }); }, 300 * i));
+    setTimeout(() => { if (fake.running) { fake = { state: "done", running: false, added: [1, 2], on_map: 2, finished: new Date().toISOString() }; where.ready = true; } }, 300 * steps.length);
+  }
   const placeholders = {
     status: () => ({ sampleRate: 0, blocks: 0, playing: audio && !audio.paused ? Number(audio.dataset.id) : 0, volume }),
     preset: ([id]) => ({ id, name: `preset ${id}`, plugin: "serum2", path: "", hasRender: true }),
@@ -46,6 +60,9 @@ const sidus = (() => {
     refresh: ([reorganise, confirmed]) => { if (fake.running) return { ok: false, reason: "a refresh is already running" }; pretend(reorganise, confirmed); return { ok: true, reason: "" }; },
     stopRefresh: () => { if (!fake.running) return false; fake = { state: "stopped", running: false, finished: new Date().toISOString() }; return true; },
     setFavourite: ([id, on]) => { on ? favourites.add(id) : favourites.delete(id); return [...favourites].sort((a, b) => a - b); },
+    setupStatus: ([chosen]) => chosen ? { ...where, presets: chosen, presetCount: 12 } : { ...where },
+    chooseFolder: () => prompt("Dossier des presets", where.presets) || "",
+    setup: () => { if (fake.running) return { ok: false, reason: "a refresh is already running" }; settingUp(); return { ok: true, reason: "" }; },
     log: ([text]) => console.log(text),
     loadUiState: () => saved,
     saveUiState: ([text]) => { saved = text; return null; },
@@ -61,7 +78,8 @@ const sidus = (() => {
   }
 
   const api = { inPlugin, call, mapUrl: inPlugin ? "/data/map.json" : "../plugin-data/map.json" };
-  for (const name of ["status", "preset", "play", "stop", "setVolume", "startDrag", "reveal", "favourites", "setFavourite", "refreshStatus", "refresh", "stopRefresh", "log", "loadUiState", "saveUiState"])
+  for (const name of ["status", "preset", "play", "stop", "setVolume", "startDrag", "reveal", "favourites", "setFavourite", "refreshStatus", "refresh", "stopRefresh",
+                      "setupStatus", "chooseFolder", "setup", "log", "loadUiState", "saveUiState"])
     api[name] = (...params) => call(name, ...params);
 
   // Errors of the page end up in data/logs/plugin.log, the only place to read them in FL.

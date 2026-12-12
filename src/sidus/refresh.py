@@ -23,7 +23,6 @@ refresh.json, "state":
 from __future__ import annotations
 
 import argparse
-import fcntl
 import os
 import signal
 import sqlite3
@@ -33,55 +32,12 @@ import traceback
 from pathlib import Path
 
 from . import analyze, batch, clap, config, index, mapdata, render
+from .progress import Status, lock, now, paths
 from .adapters.base import Adapter
 from .adapters.serum2 import Serum2Adapter
 
 MODEL_LOAD_S = 20  # loading CLAP, when there is something to hear
 EMBED_S = 0.05     # per new render, on the GPU (NOTES.md, phase 3)
-
-
-def paths() -> dict[str, Path]:
-    plugin = config.data_dir() / "plugin"
-    return {"status": plugin / "refresh.json", "lock": plugin / "refresh.lock", "log": config.data_dir() / "logs" / "refresh.log"}
-
-
-def now() -> str:
-    return time.strftime("%Y-%m-%dT%H:%M:%S")
-
-
-class Status:
-    """refresh.json, replaced in one step at each change, so the plug-in never reads half of it."""
-
-    def __init__(self, path: Path, **fields):
-        self.path, self.fields, self.written = path, fields, 0.0
-        self.write()
-
-    def update(self, *, often: bool = False, **fields) -> None:
-        """`often`: from a progress callback, written twice a second at most."""
-        self.fields.update(fields)
-        if not often or time.monotonic() - self.written >= 0.5:
-            self.write()
-
-    def write(self) -> None:
-        mapdata.write(self.fields, self.path)
-        self.written = time.monotonic()
-
-
-def lock(path: Path, patience_s: float = 1.0):
-    """An open file holding the refresh lock until the process ends, or None if another
-    refresh holds it. The plug-in tests the same lock, for an instant, to know whether a
-    refresh runs: hence the patience."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle, give_up = open(path, "a"), time.monotonic() + patience_s
-    while True:
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return handle
-        except BlockingIOError:
-            if time.monotonic() >= give_up:
-                handle.close()
-                return None
-            time.sleep(0.05)
 
 
 def estimate_s(db: sqlite3.Connection, plugin: str, count: int, workers: int) -> float:
@@ -164,9 +120,10 @@ def main() -> int:
     parser.add_argument("--reorganise", action="store_true", help="compute the whole map again, from the current positions")
     parser.add_argument("--yes", action="store_true", help="render even if it takes long")
     parser.add_argument("--background", action="store_true", help="started by the plug-in: own session, low priority")
+    parser.add_argument("--lock-fd", type=int, help="the lock, already held: handed over by sidus.setup")
     args = parser.parse_args()
     where = paths()
-    held = lock(where["lock"])
+    held = os.fdopen(args.lock_fd, "a") if args.lock_fd is not None else lock(where["lock"])
     if held is None:
         print("another refresh is running", file=sys.stderr)
         return 3

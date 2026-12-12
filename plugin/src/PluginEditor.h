@@ -7,8 +7,8 @@
 namespace sidus
 {
 
-/** The plug-in window: a web page (plugin/ui/) and the native functions it calls. The page is
-    read from disk each time the window opens, so it can change without rebuilding. */
+/** The plug-in window: a web page (plugin/ui/, built into the plug-in) and the native
+    functions it calls. */
 class SidusEditor final : public juce::AudioProcessorEditor
 {
 public:
@@ -26,6 +26,7 @@ private:
     juce::var describe (int presetId) const;
 
     SidusProcessor& owner;
+    std::unique_ptr<juce::FileChooser> chooser;  // the folder dialog, while it is open
     juce::WebBrowserComponent web;  // last: destroyed first, before what its functions use
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SidusEditor)

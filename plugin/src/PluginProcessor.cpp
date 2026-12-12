@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 
+#include "Edition.h"
 #include "Log.h"
 #include "PluginEditor.h"
 
@@ -8,10 +9,11 @@ namespace sidus
 
 SidusProcessor::SidusProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      paths { juce::File (SIDUS_HOME) },
+      paths { Edition::home() },
       library (paths.database()),
       favourites (paths.favourites()),
-      refresh ({ paths.home, paths.python(), paths.refreshStatus(), paths.refreshLock(), paths.refreshLog() })
+      refresh (Refresh::forEdition (paths.home, paths.refreshStatus(), paths.refreshLock(), paths.refreshLog())),
+      setup (paths, Setup::usualPlaces())
 {
     auto parameter = std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "volume", 1 }, "Volume",
@@ -22,7 +24,8 @@ SidusProcessor::SidusProcessor()
 
     formats.registerBasicFormats();
     startTimer (200);
-    log ("instance created, home " + paths.home.getFullPathName());
+    log (juce::String ("instance created, ") + (Edition::installed ? "installed" : "development") + " edition "
+         + JucePlugin_VersionString + ", home " + paths.home.getFullPathName());
 }
 
 SidusProcessor::~SidusProcessor()

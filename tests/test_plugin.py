@@ -29,7 +29,7 @@ def test_cpp_unit_tests_pass():
 def test_the_page_calls_only_functions_that_the_plugin_registers():
     registered = set(re.findall(r'withNativeFunction \("(\w+)"', (ROOT / "plugin/src/PluginEditor.cpp").read_text()))
     bridge = (ROOT / "plugin/ui/bridge.js").read_text()
-    listed = set(re.findall(r'"(\w+)"', re.search(r"for \(const name of \[(.*?)\]\)", bridge).group(1)))
+    listed = set(re.findall(r'"(\w+)"', re.search(r"for \(const name of \[(.*?)\]\)", bridge, re.S).group(1)))
     assert listed == registered
 
 

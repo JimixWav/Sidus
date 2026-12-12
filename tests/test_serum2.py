@@ -96,3 +96,17 @@ def test_real_render_applies_the_preset(tmp_path):
     assert not result.info["read_back"]["mismatches"]
     audio, rate = soundfile.read(tmp_path / "out.wav")
     assert audio.shape == (rate * 6, 2) and np.abs(audio).max() > 0.01
+
+
+def test_fxp_presets_wait_for_serum1_when_it_is_not_installed(tmp_path, monkeypatch):
+    from test_fxp import make_fxp
+
+    from sidus.adapters import serum2
+
+    preset = tmp_path / "BA - Old.fxp"
+    preset.write_bytes(make_fxp())
+    adapter = serum2.Serum2Adapter(tmp_path, None)
+    monkeypatch.setattr(serum2, "serum1_installed", lambda: False)
+    assert (adapter.metadata(preset)["status"], adapter.metadata(preset)["status_reason"]) == ("unsupported", "Serum 1 is not installed")
+    monkeypatch.setattr(serum2, "serum1_installed", lambda: True)
+    assert adapter.metadata(preset)["status"] == "indexed"

@@ -53,6 +53,22 @@ h2 { font-size: 1.05rem; margin: 0 0 .15rem; overflow-wrap: anywhere; } h3 { fon
 .star { color: var(--fav); }
 .dragging { opacity: .55; }
 #help { color: var(--soft); font-size: .82em; margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .6rem; }
+#welcome { position: fixed; inset: 0; z-index: 10; background: var(--page); overflow-y: auto; display: grid; place-items: center; padding: 1.5rem; -webkit-user-select: text; user-select: text; }
+#welcome[hidden] { display: none; }
+#welcome > div { width: min(36rem, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.4rem 1.6rem; }
+#welcome h1 { font-size: 1.5rem; margin: 0 0 .4rem; }
+#welcome p { margin: .5rem 0; }
+#welcome ul, #welcome ol { list-style: none; padding: 0; margin: .9rem 0; }
+#welcome li { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: .2rem .4rem; align-items: baseline; padding: .3rem 0; }
+#welcome li small { grid-column: 2 / -1; color: var(--soft); overflow-wrap: anywhere; }
+#welcome li button { padding: .1rem .5rem; font-size: .9em; }
+#welcome span.ok::before { content: "✓"; color: var(--s3); } #welcome span.no::before { content: "✗"; color: var(--bad); }
+#welcome span.maybe::before { content: "–"; color: var(--soft); } #welcome span.now::before { content: "●"; color: var(--s1); }
+#welcome span.todo::before { content: "○"; } #welcome li.later { color: var(--soft); }
+#welcome progress { width: 100%; margin: .2rem 0; }
+#welcomeGo { background: var(--s1); border-color: var(--s1); color: #fff; padding: .45rem 1rem; }
+#welcomeGo:disabled { opacity: .45; cursor: default; }
+.bad { color: var(--bad); }
 #flash { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); background: var(--ink); color: var(--surface); border-radius: 6px; padding: .4rem .8rem; display: none; }
 </style>
 <header>
@@ -103,6 +119,23 @@ h2 { font-size: 1.05rem; margin: 0 0 .15rem; overflow-wrap: anywhere; } h3 { fon
   </aside>
 </main>
 <div id="flash" role="status"></div>
+<section id="welcome" hidden aria-live="polite">
+  <div>
+    <h1>Bienvenue dans Sidus</h1>
+    <p>Sidus écoute chacun de tes presets Serum 2 et les place sur une carte : les sons qui se ressemblent sont voisins.</p>
+    <p class="meta" id="welcomeIntro"></p>
+    <ul id="checks">
+      <li id="checkSerum2"></li>
+      <li id="checkPresets"></li>
+      <li id="checkSerum1"></li>
+      <li id="checkSpace"></li>
+    </ul>
+    <ol id="steps" hidden></ol>
+    <progress id="welcomeBar" hidden></progress>
+    <p id="welcomeText"></p>
+    <div class="row"><button id="welcomeGo">Construire la carte</button><button id="welcomeStop" hidden>Arrêter</button></div>
+  </div>
+</section>
 <script src="bridge.js"></script>
 <script src="map.js"></script>
 </html>

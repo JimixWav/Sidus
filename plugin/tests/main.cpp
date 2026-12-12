@@ -5,6 +5,7 @@
 #include "PresetLibrary.h"
 #include "PreviewPlayer.h"
 #include "Refresh.h"
+#include "Setup.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <signal.h>
@@ -282,7 +283,7 @@ public:
         {
             const Paths paths { juce::File ("/p") };
             expectEquals (paths.render ("serum2", 5).getFullPathName(), juce::String ("/p/data/renders/serum2/5.flac"));
-            expectEquals (paths.ui().getFullPathName(), juce::String ("/p/plugin/ui"));
+            expectEquals (paths.config().getFullPathName(), juce::String ("/p/config.toml"));
         }
 
         dir.deleteRecursively();
@@ -347,7 +348,10 @@ public:
         const auto python = dir.getChildFile ("python");
         python.replaceWithText ("#!/bin/sh\necho \"$(pwd) $*\" > \"$(dirname \"$0\")/called.txt\"\necho started\n", false, false, "\n");
         python.setExecutePermission (true);
-        const Refresh refresh ({ dir, python, dir.getChildFile ("refresh.json"), dir.getChildFile ("refresh.lock"), dir.getChildFile ("logs/refresh.log") });
+        Refresh::Files files { dir, dir.getChildFile ("refresh.json"), dir.getChildFile ("refresh.lock"), dir.getChildFile ("logs/refresh.log"),
+                               { python.getFullPathName(), "-m", "sidus.refresh", "--background" }, {} };
+        files.environment.set ("SIDUS_HOME", "/somewhere/else");
+        const Refresh refresh (files);
 
         beginTest ("never ran: not running, empty status");
         expect (! refresh.isRunning());
@@ -356,14 +360,25 @@ public:
 
         beginTest ("started in the background, in the project, with the options");
         {
-            expect (refresh.start (true, true).isEmpty());
+            expect (refresh.start (Refresh::options (true, true)).isEmpty());
             expect (waitFor ([&] { return dir.getChildFile ("called.txt").existsAsFile(); }));
             expect (dir.getChildFile ("called.txt").loadFileAsString().trim()
                     == dir.getFullPathName() + " -m sidus.refresh --background --reorganise --yes");
             expect (waitFor ([&] { return dir.getChildFile ("logs/refresh.log").loadFileAsString().contains ("started"); }), "output goes to the log");
             dir.getChildFile ("called.txt").deleteFile();
-            expect (refresh.start (false, false).isEmpty());
+            expect (refresh.start (Refresh::options (false, false)).isEmpty());
             expect (waitFor ([&] { return dir.getChildFile ("called.txt").loadFileAsString().trim().endsWith ("-m sidus.refresh --background"); }));
+        }
+
+        beginTest ("the environment of the edition replaces the plug-in's own");
+        {
+            python.replaceWithText ("#!/bin/sh\necho \"$SIDUS_HOME|$HOME\" > \"$(dirname \"$0\")/called.txt\"\n", false, false, "\n");
+            python.setExecutePermission (true);  // a replaced file is a new file
+            dir.getChildFile ("called.txt").deleteFile();
+            expect (refresh.start ({}).isEmpty());
+            expect (waitFor ([&] { return dir.getChildFile ("called.txt").existsAsFile(); }));
+            expectEquals (dir.getChildFile ("called.txt").loadFileAsString().trim(),
+                          juce::String ("/somewhere/else|") + juce::SystemStats::getEnvironmentVariable ("HOME", {}));
         }
 
         beginTest ("while a refresh holds the lock: running, no second one, Stop reaches it");
@@ -378,7 +393,7 @@ public:
             expect (refresh.isRunning());
             const auto status = refresh.status();
             expect (status.getProperty ("running", false) == juce::var (true) && status.getProperty ("step", {}) == juce::var ("render"));
-            expect (refresh.start (false, false).isNotEmpty());
+            expect (refresh.start ({}).isNotEmpty());
             expect (refresh.stop());
             int ended = 0;
             expect (::waitpid (sleeper, &ended, 0) == sleeper && WIFSIGNALED (ended) && WTERMSIG (ended) == SIGTERM, "the process got SIGTERM");
@@ -391,8 +406,99 @@ public:
 
         beginTest ("no Python: says so");
         {
-            const Refresh lost ({ dir, dir.getChildFile ("nothing"), dir.getChildFile ("r.json"), dir.getChildFile ("r.lock"), dir.getChildFile ("r.log") });
-            expect (lost.start (false, false).contains ("no Python"));
+            const Refresh lost ({ dir, dir.getChildFile ("r.json"), dir.getChildFile ("r.lock"), dir.getChildFile ("r.log"),
+                                  { dir.getChildFile ("nothing").getFullPathName() }, {} });
+            expect (lost.start ({}).contains ("no Python"));
+        }
+
+        beginTest ("the development edition runs the project's own refresh");
+        {
+            const auto edition = Refresh::forEdition (dir, dir.getChildFile ("r.json"), dir.getChildFile ("r.lock"), dir.getChildFile ("r.log"));
+           #if defined (SIDUS_DEV_HOME)
+            expectEquals (edition.command.joinIntoString (" "), dir.getChildFile (".venv/bin/python").getFullPathName() + " -m sidus.refresh --background");
+           #else
+            expectEquals (edition.command.joinIntoString (" "), juce::String (SIDUS_INSTALL_DIR) + "/runtime/bin/python3 -m sidus.setup --install-dir " SIDUS_INSTALL_DIR " --background");
+            expectEquals (edition.environment["PYTHONPATH"], juce::String (SIDUS_INSTALL_DIR) + "/sidus.whl");
+           #endif
+            expectEquals (edition.environment["SIDUS_HOME"], dir.getFullPathName());
+        }
+
+        dir.deleteRecursively();
+    }
+};
+
+class SetupTests final : public juce::UnitTest
+{
+public:
+    SetupTests() : UnitTest ("Setup") {}
+
+    void runTest() override
+    {
+        auto dir = juce::File::createTempFile ("");
+        const auto presets = dir.getChildFile ("Serum 2 Presets/Presets");
+        const auto serum2 = dir.getChildFile ("VST3/Serum2.vst3");
+        presets.getChildFile ("Pack A/Bass").createDirectory();
+        serum2.createDirectory();
+        presets.getChildFile ("Pack A/Bass/one.SerumPreset").create();
+        presets.getChildFile ("Pack A/two.fxp").create();
+        presets.getChildFile ("Pack A/notes.txt").create();
+        presets.getChildFile ("Pack A/._one.SerumPreset").create();  // left by a copy from a FAT disk
+        Setup::Places places;
+        places.serum2.add (dir.getChildFile ("elsewhere/Serum2.vst3"));
+        places.serum2.add (serum2);
+        places.serum2Presets.add (presets);
+        places.serum1.add (dir.getChildFile ("VST3/Serum.vst3"));  // not installed
+        places.serum1Presets.add (dir.getChildFile ("Serum Presets/Presets"));
+        const Setup setup (Paths { dir.getChildFile ("home") }, places);
+
+        beginTest ("presets counted, hidden files and other files left out");
+        expectEquals (Setup::countPresets (presets, true), 2);
+        expectEquals (Setup::countPresets (presets, false), 1);
+        expectEquals (Setup::countPresets (dir.getChildFile ("missing"), true), 0);
+
+        beginTest ("first launch: what was found, no map yet");
+        {
+            const auto found = setup.describe();
+            expect (! (bool) found["ready"]);
+            expectEquals (found["serum2"].toString(), serum2.getFullPathName());
+            expectEquals (found["presets"].toString(), presets.getFullPathName());
+            expectEquals ((int) found["presetCount"], 2);
+            expectEquals (found["serum1"].toString(), juce::String());
+            expect ((juce::int64) found["freeBytes"] > 0, "measured on the nearest folder that exists");
+            expect ((juce::int64) found["neededBytes"] == Setup::neededBytes (2));
+        }
+
+        beginTest ("another folder chosen by the user");
+        {
+            const auto other = dir.getChildFile ("Mine");
+            other.createDirectory();
+            other.getChildFile ("a.SerumPreset").create();
+            expectEquals (setup.describe (other)["presets"].toString(), other.getFullPathName());
+            expectEquals ((int) setup.describe (other)["presetCount"], 1);
+        }
+
+        beginTest ("the folder saved by sidus.setup comes back");
+        {
+            dir.getChildFile ("home").createDirectory();
+            dir.getChildFile ("home/config.toml").replaceWithText ("[serum1]\npresets = \"/nope\"\n\n[serum2]\nvst3 = \"/x\"\npresets = \"/Volumes/Sons/Serum \\\"2\\\"\"\n");
+            expectEquals (setup.savedPresets().getFullPathName(), juce::String ("/Volumes/Sons/Serum \"2\""));
+            expectEquals (setup.describe()["presets"].toString(), juce::String ("/Volumes/Sons/Serum \"2\""));
+        }
+
+        beginTest ("the map exists: ready");
+        {
+            Paths { dir.getChildFile ("home") }.map().create();
+            expect ((bool) setup.describe()["ready"]);
+        }
+
+        beginTest ("options of the first launch, for this edition");
+        {
+            const auto options = setup.options (presets);
+           #if defined (SIDUS_DEV_HOME)
+            expectEquals (options.joinIntoString (" "), juce::String ("--yes"));
+           #else
+            expectEquals (options.joinIntoString ("|"), "--presets|" + presets.getFullPathName() + "|--serum2-vst3|" + serum2.getFullPathName() + "|--yes");
+           #endif
         }
 
         dir.deleteRecursively();
@@ -403,12 +509,13 @@ static PreviewPlayerTests previewPlayerTests;
 static PresetLibraryTests presetLibraryTests;
 static FavouritesTests favouritesTests;
 static RefreshTests refreshTests;
+static SetupTests setupTests;
 
 int main()
 {
     juce::UnitTestRunner runner;
     runner.setAssertOnFailure (false);
-    runner.runTests ({ &previewPlayerTests, &presetLibraryTests, &favouritesTests, &refreshTests });  // not JUCE's own tests
+    runner.runTests ({ &previewPlayerTests, &presetLibraryTests, &favouritesTests, &refreshTests, &setupTests });  // not JUCE's own tests
 
     int failures = 0;
 

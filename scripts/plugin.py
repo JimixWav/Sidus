@@ -1,10 +1,13 @@
 """Build, test and install the Sidus plug-in.
 
-Usage: .venv/bin/python scripts/plugin.py build     compile the VST3 and the unit tests (build/plugin/)
+Usage: .venv/bin/python scripts/plugin.py juce      download JUCE into third_party/, checked by its hash
+       .venv/bin/python scripts/plugin.py build     compile the VST3 and the unit tests (build/plugin/)
        .venv/bin/python scripts/plugin.py test      run the C++ unit tests
        .venv/bin/python scripts/plugin.py install   copy the VST3 into ~/Library/Audio/Plug-Ins/VST3/
 
-CMake and Ninja come from .venv/, the compiler from Apple's command line tools.
+This is the development edition, "Sidus Dev", which reads the project folder; the edition
+for other Macs is built by scripts/package.py. CMake and Ninja come from .venv/, the
+compiler from Apple's command line tools.
 Installing is the only write outside data/ that the user allowed (2026-12-11), and only to
 the one bundle below. A plug-in that FL Studio has loaded must not be replaced while FL runs.
 """
@@ -26,6 +29,37 @@ TESTS = BUILD / "SidusTests_artefacts" / "Release" / "SidusTests"
 INSTALLED = Path.home() / "Library" / "Audio" / "Plug-Ins" / "VST3" / BUNDLE_NAME
 
 
+# JUCE, under the AGPLv3 like Sidus (third_party/JUCE/LICENSE.md).
+JUCE = {
+    "url": "https://github.com/juce-framework/JUCE/releases/download/9.0.7/juce-9.0.7-osx.zip",
+    "sha256": "e343b0563cf0e36e81b4663d977e28c3d2253347bf2d0b8f6db03d6a2fa48bbb",
+}
+
+
+def juce() -> None:
+    import hashlib
+    import urllib.request
+    import zipfile
+
+    third_party = ROOT / "third_party"
+    if (third_party / "JUCE" / "CMakeLists.txt").exists():
+        print("JUCE is already in", third_party / "JUCE")
+        return
+    archive = third_party / JUCE["url"].rsplit("/", 1)[1]
+    third_party.mkdir(exist_ok=True)
+    if not archive.exists():
+        print("downloading", JUCE["url"], flush=True)
+        with urllib.request.urlopen(JUCE["url"], timeout=120) as response, open(archive.with_suffix(".partial"), "wb") as out:
+            shutil.copyfileobj(response, out)
+        archive.with_suffix(".partial").rename(archive)
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != JUCE["sha256"]:
+        archive.unlink()
+        sys.exit("the JUCE archive does not have the expected hash: deleted, try again")
+    # The archive holds apps (Projucer): unzip keeps their links and permissions.
+    _run("unzip", "-q", archive, "-d", third_party)
+    print("JUCE is in", third_party / "JUCE")
+
+
 def _env() -> dict:
     env = dict(os.environ)
     env["PATH"] = f"{Path(sys.executable).parent}{os.pathsep}{env.get('PATH', '')}"
@@ -40,7 +74,7 @@ def _run(*command: str | Path) -> None:
 def build() -> None:
     bin_dir = Path(sys.executable).parent
     if not (BUILD / "build.ninja").exists():
-        _run(bin_dir / "cmake", "-S", SOURCE, "-B", BUILD, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_MAKE_PROGRAM={bin_dir / 'ninja'}")
+        _run(bin_dir / "cmake", "-S", SOURCE, "-B", BUILD, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_MAKE_PROGRAM={bin_dir / 'ninja'}", "-DSIDUS_EDITION=dev")
     _run(bin_dir / "cmake", "--build", BUILD, "--target", "Sidus_VST3", "SidusTests")
     # JUCE signs the bundle, then adds Resources/moduleinfo.json, which breaks the seal on a
     # fresh build. Sign again, ad hoc, once the bundle is complete.
@@ -81,7 +115,7 @@ def install() -> None:
 
 
 if __name__ == "__main__":
-    command = {"build": build, "test": test, "install": install}.get(sys.argv[1] if len(sys.argv) == 2 else "")
+    command = {"juce": juce, "build": build, "test": test, "install": install}.get(sys.argv[1] if len(sys.argv) == 2 else "")
     if not command:
         sys.exit(__doc__)
     command()

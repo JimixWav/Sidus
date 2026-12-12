@@ -4,8 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sidus"
-version = "0.0.1"
-description = "Sound map of third-party synth presets for FL Studio"
+version = "0.1.0"  # same as the plug-in: project(VERSION) in plugin/CMakeLists.txt
+description = "Sound map of Serum 2 presets, inside a DAW"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.15"
 dependencies = [
     "cbor2",

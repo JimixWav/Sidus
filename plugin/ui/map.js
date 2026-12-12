@@ -350,6 +350,8 @@ const plural = (n, one, many) => `${n.toLocaleString("fr")} ${n > 1 ? many : one
 const minutes = s => s < 90 ? `${Math.max(1, Math.round(s / 10) * 10)} s` : `${Math.round(s / 60)} min`;
 const when = iso => iso ? new Date(iso).toLocaleString("fr", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 
+const firstMap = s => !s.reorganise && s.on_map > 0 && (s.added || []).length === s.on_map;  // every preset is new
+
 function showRefresh(s) {
   const state_ = s.state === "running" && !s.running ? "interrupted" : s.state || "";
   const text = $("#refreshText"), bar = $("#refreshBar");
@@ -378,7 +380,8 @@ function showRefresh(s) {
     text.textContent = later ? "" : `${plural(s.to_render, "preset", "presets")} à rendre, environ ${minutes(s.estimate_s)}. Lancer maintenant ?`;
   } else if (state_ === "done") {
     const news = (s.added || []).length, gone = s.found ? s.found.missing : 0, failed = s.rendered ? s.rendered.failed : 0;
-    const parts = s.reorganise ? ["Carte réorganisée"] : [news ? `${plural(news, "nouveau preset", "nouveaux presets")} sur la carte` : "Carte à jour"];
+    const parts = s.reorganise ? ["Carte réorganisée"] : firstMap(s) ? [`Carte construite : ${plural(news, "preset", "presets")}`]
+      : [news ? `${plural(news, "nouveau preset", "nouveaux presets")} sur la carte` : "Carte à jour"];
     if (gone) parts.push(`${plural(gone, "retiré", "retirés")} (fichier disparu)`);
     if (failed) parts.push(`${plural(failed, "en échec", "en échec")} au rendu`);
     text.textContent = parts.join(", ");
@@ -391,7 +394,7 @@ function showRefresh(s) {
   } else {
     text.textContent = "";
   }
-  const news = state_ === "done" ? (s.added || []) : [];
+  const news = state_ === "done" && !firstMap(s) ? (s.added || []) : [];
   added = new Set(news);
   if (!news.length && state.newOnly) { state.newOnly = false; refilter(); }
   show($("#newOnly"), news.length > 0);
@@ -434,7 +437,121 @@ function reorganiseAsked(go) {
 $("#reorganiseYes").onclick = () => reorganiseAsked(true);
 $("#reorganiseNo").onclick = () => reorganiseAsked(false);
 
+// ---------------------------------------------------------------- first launch: no map yet
+const WELCOME_STEPS = [
+  ["python", "Installation de Python et des bibliothèques"], ["model", "Téléchargement du modèle d'écoute (780 Mo)"],
+  ["index", "Recherche des presets"], ["render", "Écoute des presets"], ["analyze", "Comparaison des sons"], ["map", "Dessin de la carte"],
+];
+const gb = bytes => `${(bytes / 1e9).toLocaleString("fr", { maximumFractionDigits: 1 })} Go`;
+const mb = bytes => `${Math.round(bytes / 1e6).toLocaleString("fr")} Mo`;
+
+function check(id, cls, text, detail = "", action = null) {
+  const li = $(id), mark = document.createElement("span"), label = document.createElement("span");
+  mark.className = cls; label.textContent = text;  // the mark is drawn by ::before
+  li.replaceChildren(mark, label, action || document.createElement("span"));
+  if (detail) { const small = document.createElement("small"); small.textContent = detail; li.append(small); }
+}
+
+function welcome(found) {
+  return new Promise(resolve => {
+    const installed = found.edition === "installed";
+    let setup = found, chosen = "", clock = null;
+    const steps = WELCOME_STEPS.filter(([step]) => installed || (step !== "python" && step !== "model"));
+    $("#welcome").hidden = false;
+    $("#welcomeIntro").textContent = installed
+      ? "La première fois, Sidus installe ce qu'il lui faut (environ 1,1 Go à télécharger), puis écoute toute ta bibliothèque. Tu peux continuer à travailler, ou même fermer cette fenêtre : le travail continue, et rien n'est perdu si tu l'arrêtes."
+      : "Édition de développement : la carte se construit avec le .venv et le config.toml du projet.";
+
+    function showChecks() {
+      const count = setup.presetCount + setup.serum1Count, space = setup.freeBytes >= setup.neededBytes;
+      check("#checkSerum2", setup.serum2 ? "ok" : "no", setup.serum2 ? "Serum 2 est installé" : "Serum 2 est introuvable", setup.serum2 || "Attendu dans /Library/Audio/Plug-Ins/VST3/Serum2.vst3");
+      check("#checkPresets", setup.presetCount ? "ok" : "no",
+            setup.presetCount ? `${plural(setup.presetCount, "preset Serum 2", "presets Serum 2")}` : setup.presets ? "Aucun preset dans ce dossier" : "Dossier des presets introuvable",
+            setup.presets || "Choisis le dossier où sont tes presets Serum 2.",
+            installed ? button("Changer…", async () => {
+              const path = await sidus.chooseFolder(setup.presets || "");
+              if (path) { chosen = path; setup = await sidus.setupStatus(path); showChecks(); }
+            }, "Choisir un autre dossier de presets") : null);
+      check("#checkSerum1", setup.serum1 ? "ok" : "maybe",
+            setup.serum1 ? `Serum 1 est installé : ${plural(setup.serum1Count, "preset", "presets")} de Serum 1 en plus` : "Serum 1 n'est pas installé (facultatif)",
+            setup.serum1 ? setup.serum1Presets : "Les vieux presets .fxp de ta bibliothèque seront laissés de côté.");
+      check("#checkSpace", space ? "ok" : "no", `${gb(setup.freeBytes)} libres sur le disque`, `${gb(setup.neededBytes)} nécessaires, dans ${setup.home}`);
+      const ready = (setup.serum2 || !installed) && setup.presetCount > 0 && space;
+      $("#welcomeGo").disabled = !ready;
+      return { ready, count };
+    }
+
+    function showSteps(s) {
+      const at = steps.findIndex(([step]) => step === s.step);
+      $("#steps").replaceChildren(...steps.map(([step, text], i) => {
+        const li = document.createElement("li"), mark = document.createElement("span"), label = document.createElement("span");
+        mark.className = i < at ? "ok" : i === at ? "now" : "todo"; label.textContent = text;
+        if (i > at) li.className = "later";
+        li.append(mark, label, document.createElement("span"));
+        return li;
+      }));
+      const bar = $("#welcomeBar");
+      if (s.step === "python" && s.total) { bar.max = s.total; bar.value = s.done || 0; return `${s.done || 0} bibliothèques sur ${s.total}`; }
+      if (s.step === "model" && s.total) { bar.max = s.total; bar.value = s.done || 0; return `${mb(s.done || 0)} sur ${mb(s.total)}`; }
+      if (s.step === "render" && s.total) {
+        bar.max = s.total; bar.value = s.done || 0;
+        if (!clock || clock.total !== s.total) clock = { start: Date.now(), done: s.done || 0, total: s.total };
+        const rate = (Date.now() - clock.start) / 1000 / Math.max(1, (s.done || 0) - clock.done);
+        const left = (s.done || 0) > clock.done + 3 ? `, encore ${minutes(rate * (s.total - s.done))} environ` : "";
+        return `${s.done || 0} sur ${plural(s.total, "preset", "presets")}${left}`;
+      }
+      bar.removeAttribute("value");
+      return "";
+    }
+
+    async function follow() {
+      const s = await sidus.refreshStatus();
+      if (!s) return;
+      const interrupted = s.state === "running" && !s.running;
+      $("#welcomeStop").hidden = !s.running; $("#welcomeGo").hidden = s.running;
+      $("#steps").hidden = !s.running;  // a job that ended no longer says where it was
+      $("#checks").hidden = s.running;
+      $("#welcomeBar").hidden = !s.running;
+      const text = $("#welcomeText"); text.className = "";
+      if (s.running) {
+        text.textContent = showSteps(s);
+        return;
+      }
+      clock = null;
+      if (s.state === "done") {
+        setup = await sidus.setupStatus(chosen);
+        if (setup.ready) { $("#welcome").hidden = true; clearInterval(timer); resolve(); return; }
+      }
+      const { count } = showChecks();
+      if (s.state === "stopped" || interrupted) {
+        text.textContent = `${s.state === "stopped" ? "Arrêté" : "Interrompu"}. Ce qui est fait est gardé : reprends quand tu veux.`;
+        $("#welcomeGo").textContent = "Reprendre";
+      } else if (s.state === "failed") {
+        text.className = "bad";
+        text.textContent = `Un problème est survenu : ${s.message || "erreur inconnue"}. Le détail est dans ${setup.home}/data/logs/refresh.log.`;
+        $("#welcomeGo").textContent = "Réessayer";
+      } else {
+        text.textContent = count ? `Écouter ${plural(count, "preset", "presets")} prend environ ${minutes(count * 0.35 + 60)} sur un Mac récent${installed ? ", plus le téléchargement" : ""}.` : "";
+        $("#welcomeGo").textContent = "Construire la carte";
+      }
+    }
+
+    $("#welcomeGo").onclick = async () => {
+      $("#welcomeGo").disabled = true;
+      const r = await sidus.setup(chosen || setup.presets);
+      if (!r || !r.ok) { $("#welcomeText").className = "bad"; $("#welcomeText").textContent = `Impossible de commencer : ${r ? r.reason : "pas de réponse"}`; $("#welcomeGo").disabled = false; return; }
+      follow();
+    };
+    $("#welcomeStop").onclick = async () => { await sidus.stopRefresh(); follow(); };
+    showChecks();
+    const timer = setInterval(follow, 1000);
+    follow();
+  });
+}
+
 async function start() {
+  const found = await sidus.setupStatus();
+  if (found && !found.ready) await welcome(found);
   pollRefresh();
   setInterval(pollRefresh, 1000);
   await loadMap();

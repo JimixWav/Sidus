@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Edition.h"
 #include "PresetLibrary.h"
 
 #include <juce_core/juce_core.h>
@@ -13,7 +14,7 @@ inline void log (const juce::String& message)
 {
     struct Shared
     {
-        juce::FileLogger logger { Paths { juce::File (SIDUS_HOME) }.logs().getChildFile ("plugin.log"),
+        juce::FileLogger logger { Paths { Edition::home() }.logs().getChildFile ("plugin.log"),
                                   "Sidus plug-in loaded", 512 * 1024 };
     };
     static Shared shared;

@@ -10,12 +10,12 @@ The file is replaced in one step, so the plug-in never reads half of it.
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 import time
 from pathlib import Path
 
 from . import analyze, config
+from .progress import write_json as write
 from .reasons import french
 
 FORMAT = 1  # bumped when the page must change to read the file
@@ -61,13 +61,6 @@ def build(db: sqlite3.Connection) -> dict:
         for r in rows
     ]
     return {"format": FORMAT, "generated": time.strftime("%Y-%m-%dT%H:%M:%S"), "points": points}
-
-
-def write(data: dict, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_suffix(".partial")
-    partial.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    os.replace(partial, path)
 
 
 def main() -> None:

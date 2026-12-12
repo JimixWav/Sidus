@@ -3,6 +3,7 @@
 #include "Favourites.h"
 #include "PresetLibrary.h"
 #include "Refresh.h"
+#include "Setup.h"
 #include "PreviewPlayer.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -37,6 +38,7 @@ public:
     PresetLibrary library;
     Favourites favourites;
     Refresh refresh;
+    Setup setup;
 
     /** Whatever the page wants to find again when the project is reopened (JSON text). */
     juce::String getUiState() const { const juce::ScopedLock lock (uiLock); return uiState; }
