@@ -141,14 +141,40 @@ rafraîchissement avec de nouveaux presets compris, et a listé ce qui manque.
 ---
 
 ## Phase 6 — Vital
-1. adapters/vital.py : un .vital est du JSON (author, preset_style, comments, macros…).
-2. Même test que la phase 0 sur 5 presets (injection d'état + écoute), puis rendu des ~200 presets.
-3. Fusion dans la même carte (UMAP recalculé sur l'ensemble). « Proches de » mélange les deux synthés.
-4. Plan B si l'état ne s'injecte pas : Vital est open source (GPLv3), on peut compiler un moteur
-   de rendu à partir des sources. Demander avant de partir là-dessus.
+Lancée le 2026-12-12 à la demande de l'utilisateur, avec « Vital » dans le filtre synthé du plugin.
+Essai jetable du même jour (NOTES.md) : Vital 1.5.5 s'ouvre sans fenêtre en 0,2 s, prend un `.vital` tel
+quel comme état VST3 et relit les réglages demandés (4 presets, 1 seul écart, une conversion de vieux
+preset). Le plan B (compiler un moteur à partir des sources) n'est donc pas nécessaire.
 
-**Terminée quand :** les presets Vital sont sur la carte et les voisins entre les deux synthés
-sont pertinents à l'oreille.
+Bibliothèque de ce Mac : 249 `.vital` dans `~/Music/Vital` (le `data_directory` de `Vital.config`),
+15 packs, dont 71 presets présents deux fois (« Confusion » et « Consciousness Vital Free Pack »).
+Styles : Bass 105, Pad 28, SFX 25, Percussion 24, Sequence 23, Lead 16, Keys 15, Experiment 8, Template 2, aucun 3.
+
+6a. Vital dans la chaîne Python :
+    - `adapters/vital.py` : scan du dossier de données (chemin figé dans `config.toml`, section `[vital]`),
+      pack = premier dossier ; auteur, commentaires et style lus dans le JSON. Le style donne le type
+      (Bass → bass, Pad → pad, SFX → fx, Percussion → perc, Sequence → seq, Lead → lead, Keys → keys) ;
+      sans style utile (Experiment, Template, vide), les règles habituelles sur le nom et les dossiers.
+    - `VitalHost` : charge le `.vital` sur l'état d'init, relit l'état et prouve que Vital l'a pris
+      (réglages comparés ; les conversions de vieux presets sont mesurées sur les 249 et listées dans NOTES.md).
+    - Rendu avec le même protocole que Serum, dans le même sous-processus verrouillé ;
+      `~/Library/Application Support/vital` rejoint les dossiers en lecture seule.
+    - Validation sur `data/sample/vital/` (20 presets copiés), page d'écoute `data/reports/vital.html`,
+      puis les 249 (2 min environ).
+6b. Une seule carte : index, rendu, analyse et rafraîchissement traitent tous les synthés installés.
+    Voisins, types devinés et carte calculés sur l'ensemble : « Proches de » mélange Serum et Vital.
+    À l'arrivée de Vital, la carte reste figée : les points Serum ne bougent pas, chaque preset Vital
+    se place parmi ses 10 sons les plus proches. « Réorganiser la carte » reste là pour tout recalculer.
+6c. Le plugin (Sidus Dev d'abord) : bouton « Vital » dans le filtre synthé, « Vital » dans la fiche du
+    preset, textes de glisser adaptés au synthé. Essai dans FL : glisser un preset sur la fenêtre de
+    Vital (des utilisateurs disent qu'il ne l'accepte pas ; sinon, « Afficher dans le Finder » et plus
+    tard les `.fst` de la phase 5).
+6d. Après validation de 6a à 6c dans FL : Vital dans la version à installer (0.2.0). Vital est gratuit,
+    donc Sidus devient utile à ceux qui n'ont pas Serum 2 : Vital détecté au premier lancement, Serum 2
+    facultatif dès qu'un des deux est là. Plan détaillé à ce moment-là.
+
+**Terminée quand :** les presets Vital sont sur la carte, filtrables dans le plugin dans FL, et les
+voisins entre les deux synthés sont pertinents à l'oreille.
 
 ---
 
@@ -246,7 +272,7 @@ des dossiers de presets (`sandbox-exec` n'existe que sur macOS). Plan détaillé
   4c validée dans FL le 2026-12-12 : deux presets enregistrés dans Serum 2, rafraîchis en 8 s, placés à côté
   de leurs originaux. Reste pour finir la phase : une vraie session de travail et la liste de ce qui manque
 - Phase 5 : à faire
-- Phase 6 : à faire
+- Phase 6 : plan écrit le 2026-12-12, en attente de validation. Vital accepte ses presets sans fenêtre (essai jetable)
 - Phase 7 : avancée avant les phases 5 et 6, le 2026-12-12. 7a en cours : `dist/Sidus-0.1.0.pkg` (32 Mo, macOS 14
   minimum à cause de torch) construit et essayé ici sans rien installer. Premier lancement en partant de zéro sur
   data/sample/ : bibliothèques en 48 s, modèle en 13 s, 12 presets sur la carte en 53 s (les 11 `.fxp` écartés

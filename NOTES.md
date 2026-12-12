@@ -533,3 +533,33 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
   Le plugin a alors écrit 2 lignes dans `~/Library/Application Support/Sidus/data/logs/plugin.log`. Ce dossier,
   qui ne contenait que ce journal, a été supprimé. Pour un prochain essai, mettre `CFFIXED_USER_HOME` sur toutes
   les commandes `auval`.
+
+## 2026-12-12, phase 6 : Vital
+
+### Bibliothèque de ce Mac (lecture seule)
+- Vital 1.5.5, VST3 universel (x86_64 + arm64) dans `/Library/Audio/Plug-Ins/VST3/Vital.vst3`.
+- Dossier de données : `data_directory` de `~/Library/Application Support/vital/Vital.config` =
+  `~/Music/Vital`. Ce fichier contient aussi l'adresse du compte Vital : ne lire que `data_directory`.
+- 249 `.vital`, tous du JSON valide, dans 15 packs (`<pack>/Presets/…`, sauf « Confusion », à plat). 71 fichiers
+  identiques octet pour octet entre « Confusion » et « Consciousness Vital Free Pack » (même sha1).
+- `synth_version` : 1.5.5 pour 173, 1.0.0 pour 50, 26 plus anciens (jusqu'à 0.6.1).
+- `preset_style` : Bass 105, Pad 28, SFX 25, Percussion 24, Sequence 23, Lead 16, Keys 15, Experiment 8,
+  Template 2, vide 3.
+- Preuve : script Python jetable qui lit chaque fichier avec `json.loads`, compte styles et versions, groupe
+  par sha1.
+
+### État VST3 de Vital (essai jetable dans le scratchpad, rien d'écrit dans le projet)
+- Lancé sous `sandbox-exec`, écriture interdite sur `/Library/Audio`, `~/Library/Audio`, `~/Music/Vital`,
+  `~/Documents/Image-Line` et `~/Library/Application Support/vital`. Vital n'a rien demandé à écrire ;
+  `Vital.config` et `Vital.library` ont gardé leurs dates.
+- DawDreamer charge Vital en 0,23 s, 2 855 paramètres. `save_state` ne donne qu'une moitié `IComponent`.
+- Octets observés (gros-boutiste) : `VstW`, u32 8, u32 1, u32 0, puis une banque VST2 : `CcnK`, u32 taille,
+  `FBCh`, u32 2, `Vita` (identifiant), u32 0x00010505 (1.5.5), u32 0, u32 0, 124 octets nuls, u32 longueur,
+  puis le bloc. Le bloc = le JSON du preset en UTF-8, un octet nul, des octets nuls et `JUCEPrivateData`.
+- Charger les octets bruts d'un `.vital` comme `IComponent` (sans l'enveloppe `VstW`) marche : 4 presets sur 4
+  relus avec leur auteur, leur style et leurs réglages. Vital ajoute 6 réglages absents des vieux presets et
+  remplace `synth_version` par 1.5.5.
+- Seul écart sur 3 092 réglages numériques : « Ah Eh Ee Oh » (1.0.0), `osc_1_stack_style` 9 → 10, une
+  conversion de vieux preset à confirmer sur les 249.
+- Rendus (note 48, 2 s tenue, 6 s en tout) : tous différents de l'init (écart maximal 0,73 à 1,62) ; RMS 0,259
+  (« Remedial Shikari »), 0,197 (« C - Bass 16 »), 0,019 (« C - Snare 01 »), init 0,084.
