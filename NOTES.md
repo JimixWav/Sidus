@@ -522,3 +522,14 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
   macOS 14 minimum, domaine système seulement.
 - `scripts/package.py expand` déballe ce que le `.pkg` installerait dans un dossier quelconque : c'est ce que les
   essais utilisent, rien n'est installé sur ce Mac.
+
+### Validation de l'AU (2026-12-12, accord de l'utilisateur)
+- `Sidus.component` de l'édition `release` copié le temps du test dans `~/Library/Audio/Plug-Ins/Components/`
+  (dossier vide avant), puis retiré : `auval` ne valide qu'un composant installé.
+- `CFFIXED_USER_HOME=<scratchpad>/fakehome auval -strict -v aumu Smap Sids` : « AU VALIDATION SUCCEEDED »,
+  25 PASS, aucun échec ni avertissement. Fabricant « Sidus », version 0.1.0 (0x100), AU version 2, ouverture à
+  froid en 22 ms.
+- Piège : `auval -a` (la simple liste) ouvre une fois chaque composant nouveau, sans la variable d'environnement.
+  Le plugin a alors écrit 2 lignes dans `~/Library/Application Support/Sidus/data/logs/plugin.log`. Ce dossier,
+  qui ne contenait que ce journal, a été supprimé. Pour un prochain essai, mettre `CFFIXED_USER_HOME` sur toutes
+  les commandes `auval`.
