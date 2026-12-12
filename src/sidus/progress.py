@@ -15,9 +15,10 @@ from pathlib import Path
 from . import config
 
 
-def paths() -> dict[str, Path]:
-    plugin = config.data_dir() / "plugin"
-    return {"status": plugin / "refresh.json", "lock": plugin / "refresh.lock", "log": config.data_dir() / "logs" / "refresh.log"}
+def paths(data: Path | None = None) -> dict[str, Path]:
+    """Where the jobs keep their progress, lock and log: under `data`, by default config's."""
+    data = data or config.data_dir()
+    return {"status": data / "plugin" / "refresh.json", "lock": data / "plugin" / "refresh.lock", "log": data / "logs" / "refresh.log"}
 
 
 def now() -> str:

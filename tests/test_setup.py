@@ -60,11 +60,12 @@ def test_first_settings_from_the_project_defaults(tmp_path, monkeypatch):
     monkeypatch.setenv("SIDUS_HOME", str(home))
     args = argparse.Namespace(presets="/Volumes/Sons/Serum 2", serum2_vst3="/Library/Audio/Plug-Ins/VST3/Serum2.vst3",
                               serum1_presets="", serum1_vst3="")
-    setup.write_config(install, home, args)
+    setup.write_config(home, setup.settings_text(install, args))
     settings = config.load()
     assert config.home() == home and config.data_dir() == home / "data"
     assert settings["serum2"]["presets"] == "/Volumes/Sons/Serum 2"
     assert settings["serum1"] == {"vst3": "", "presets": ""}
+    assert settings["vital"] == {"vst3": "", "presets": ""}  # not before phase 6d
     assert settings["safety"]["read_only"][-1] == "/Volumes/Sons/Serum 2"
     assert settings["analysis"] == tomllib.loads((ROOT / "config.toml").read_text())["analysis"]
 
@@ -172,6 +173,17 @@ def test_busy_while_a_refresh_holds_the_lock(tmp_path):
     result = _run_setup(tmp_path, "--presets", str(tmp_path))
     assert result.returncode == 3, result.stderr
     held.close()
+
+
+def test_a_second_first_launch_writes_nothing(tmp_path):
+    """Two clicks in a row: the second setup leaves before touching the settings of the first."""
+    lock_path = tmp_path / "home/data/plugin/refresh.lock"
+    held = progress.lock(lock_path)
+    result = _run_setup(tmp_path, "--presets", str(tmp_path))
+    assert result.returncode == 3 and "Traceback" not in result.stderr, result.stderr
+    assert sorted(p.name for p in (tmp_path / "home").rglob("*") if p.is_file()) == ["refresh.lock"]
+    held.close()
+
 
 
 def test_the_package_runs_on_the_standard_library_alone(tmp_path):

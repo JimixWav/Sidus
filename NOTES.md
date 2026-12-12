@@ -615,3 +615,32 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
 - Rien à changer en C++ : le plugin trouve le fichier et le rendu d'un preset par la colonne `plugin` de la base.
 - Vérifié dans l'aperçu du navigateur : 4 boutons (2 360, 1 032, 1 079 et 249 presets), filtre Vital à « 249 sur
   2 360 presets », fiche et voisins d'un preset Vital, aucune erreur dans la console.
+
+## 2026-12-12, phase 7a : essai du `.pkg` par l'utilisateur, version 0.1.1
+
+### Premier lancement de la 0.1.0 sur ce Mac (journaux de `~/Library/Application Support/Sidus/data/logs/`, lus sans rien changer)
+- Installation sans souci selon l'utilisateur. Sidus ouvert dans FL à 6 h 30, « Construire la carte » à 6 h 31 min 12 s.
+- Bibliothèques en 48 s, modèle en 13 s, 2 115 presets trouvés, rendu en 1 048 s (4 à la fois, priorité basse, FL
+  ouvert) : 2 102 corrects, 9 à vérifier, 2 en échec (les deux kits de batterie muets, comme en phase 2). Analyse en
+  121 s. Carte de 2 111 presets à 6 h 51 min 52 s : 20 min 40 s en tout. Glisser vers Serum réussi à 6 h 59 et 7 h 03.
+- Défaut : trois premiers lancements, à 6 h 31 min 12, 13 et 14 s (`plugin.log`). Deux ont planté :
+  `FileNotFoundError: …/config.toml.partial -> …/config.toml`. Le troisième a tout fait, l'utilisateur n'a rien vu.
+- Causes :
+  1. la page réactivait « Construire la carte » à la seconde suivante : le travail n'apparaît en cours qu'une fois
+     son Python démarré et le verrou pris, 2 à 3 s après le clic ;
+  2. `sidus.setup` écrivait `config.toml` (par le même fichier `.partial`) avant de prendre le verrou, parce que les
+     réglages disent où est le verrou.
+
+### Corrections (0.1.1)
+- `sidus.setup` lit où sera le verrou dans les réglages à écrire, le prend, et seulement ensuite écrit `config.toml`.
+  Un second lancement s'en va avec le code 3 sans rien écrire (test `test_a_second_first_launch_writes_nothing`).
+- La page garde le bouton désactivé, avec « Démarrage… », jusqu'à ce que le travail apparaisse, qu'il se termine, ou
+  30 s au plus. L'aperçu `?first` du navigateur simule désormais ces 3 s : 4 clics pendant le démarrage, 1 seul
+  travail lancé.
+- Vital reste hors de la version installée jusqu'à l'étape 6d : `sidus.setup` écrit `[vital]` vide, sinon le
+  rafraîchissement ajouterait les presets Vital d'un testeur sans que l'accueil en parle.
+- Essai réel de `dist/Sidus-0.1.1.pkg` (32 Mo, sha256 `13744b1e…981faa`), déplié dans le scratchpad, maison de test,
+  `env -i` : trois lancements à une seconde d'écart. Un seul a travaillé, jusqu'à la carte de l'échantillon
+  (12 presets, `[vital]` vide, aucun preset Vital) ; les deux autres sont sortis avec « a refresh or a setup is
+  already running », sans trace d'erreur. Le premier démarré n'est pas forcément celui qui gagne : ici le deuxième,
+  son Python ayant démarré plus vite. Dossiers d'essai supprimés ensuite.

@@ -283,5 +283,7 @@ des dossiers de presets (`sandbox-exec` n'existe que sur macOS). Plan détaillé
   data/sample/ : bibliothèques en 48 s, modèle en 13 s, 12 presets sur la carte en 53 s (les 11 `.fxp` écartés
   faute de Serum 1, comme prévu) ; rafraîchissement sans nouveauté en 0,9 s. Version installée chargée dans
   DawDreamer. Deux défauts trouvés et corrigés par ces essais (nom du paquet, pip trompé par `PYTHONPATH`).
-  AU validée par `auval -strict` (25 tests passés). Reste pour finir 7a : l'essai de l'utilisateur sur un Mac qui
-  n'a jamais vu Sidus, dans FL et dans un autre logiciel. 7b (Windows) : à faire
+  AU validée par `auval -strict` (25 tests passés). Essai de l'utilisateur sur ce Mac, dans FL, le 2026-12-12 :
+  carte de 2 111 presets construite seule en 21 min, glisser vers Serum réussi. Défaut trouvé (trois premiers
+  lancements pour trois clics, deux plantés) et corrigé dans `dist/Sidus-0.1.1.pkg`. Reste pour finir 7a : un essai
+  sur un autre Mac et dans un autre logiciel que FL. 7b (Windows) : à faire

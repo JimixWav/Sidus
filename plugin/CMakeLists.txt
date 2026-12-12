@@ -5,7 +5,7 @@
 # CMake and Ninja live in .venv/.
 
 cmake_minimum_required(VERSION 3.22)
-project(SIDUS VERSION 0.1.0 LANGUAGES C CXX OBJCXX)
+project(SIDUS VERSION 0.1.1 LANGUAGES C CXX OBJCXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

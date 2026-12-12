@@ -43,10 +43,16 @@ const sidus = (() => {
   function settingUp() {
     const steps = [["python", 0, 56], ["python", 20, 56], ["python", 56, 56], ["model", 0, 780e6], ["model", 300e6, 780e6], ["model", 780e6, 780e6], ["index", 0, 0],
                    ...Array.from({ length: 21 }, (_, i) => ["render", i, 20]), ["analyze", 0, 0], ["map", 0, 0]];
-    fake = { state: "running", running: true, setup: true, step: "" };
-    steps.forEach(([step, done, total], i) => setTimeout(() => { if (fake.running) Object.assign(fake, { step, done, total }); }, 300 * i));
-    setTimeout(() => { if (fake.running) { fake = { state: "done", running: false, added: [1, 2], on_map: 2, finished: new Date().toISOString() }; where.ready = true; } }, 300 * steps.length);
+    // As in the plug-in, the job only shows up once its Python has started, 3 s later.
+    setTimeout(() => {
+      fake = { state: "running", running: true, setup: true, step: "" };
+      steps.forEach(([step, done, total], i) => setTimeout(() => { if (fake.running) Object.assign(fake, { step, done, total }); }, 300 * i));
+      setTimeout(() => { if (fake.running) { fake = { state: "done", running: false, added: [1, 2], on_map: 2, finished: new Date().toISOString() }; where.ready = true; } }, 300 * steps.length);
+    }, STARTUP_MS);
+    startups += 1;
   }
+  const STARTUP_MS = 3000;
+  let startups = 0;  // read by hand in the console: how many jobs the page started
   const placeholders = {
     status: () => ({ sampleRate: 0, blocks: 0, playing: audio && !audio.paused ? Number(audio.dataset.id) : 0, volume }),
     preset: ([id]) => ({ id, name: `preset ${id}`, plugin: "serum2", path: "", hasRender: true }),
@@ -62,7 +68,7 @@ const sidus = (() => {
     setFavourite: ([id, on]) => { on ? favourites.add(id) : favourites.delete(id); return [...favourites].sort((a, b) => a - b); },
     setupStatus: ([chosen]) => chosen ? { ...where, presets: chosen, presetCount: 12 } : { ...where },
     chooseFolder: () => prompt("Dossier des presets", where.presets) || "",
-    setup: () => { if (fake.running) return { ok: false, reason: "a refresh is already running" }; settingUp(); return { ok: true, reason: "" }; },
+    setup: () => { if (fake.running) return { ok: false, reason: "a refresh is already running" }; settingUp(); window.sidusStartups = startups; return { ok: true, reason: "" }; },
     log: ([text]) => console.log(text),
     loadUiState: () => saved,
     saveUiState: ([text]) => { saved = text; return null; },

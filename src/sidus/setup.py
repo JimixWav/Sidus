@@ -86,13 +86,20 @@ def protected(folders: list[str], read_only: list[str]) -> list[str]:
     return read_only + [f for f in folders if f and not any(inside(f, r) for r in read_only)]
 
 
-def write_config(install: Path, home: Path, args: argparse.Namespace) -> None:
+def settings_text(install: Path, args: argparse.Namespace) -> str:
+    """The settings of a first launch, or of a change of preset folder: the installer's defaults
+    with this Mac's folders."""
     template = (install / "config.default.toml").read_text(encoding="utf-8")
     read_only = protected([args.presets, args.serum1_presets], tomllib.loads(template)["safety"]["read_only"])
     values = {("serum2", "presets"): args.presets, ("serum2", "vst3"): args.serum2_vst3,
               ("serum1", "presets"): args.serum1_presets or "", ("serum1", "vst3"): args.serum1_vst3 or "",
-              ("safety", "read_only"): read_only}
-    text = render_config(template, values)
+              ("safety", "read_only"): read_only,
+              # Vital joins the installed edition with phase 6d, once its first launch knows of it.
+              ("vital", "vst3"): "", ("vital", "presets"): ""}
+    return render_config(template, values)
+
+
+def write_config(home: Path, text: str) -> None:
     home.mkdir(parents=True, exist_ok=True)
     partial = home / "config.toml.partial"
     partial.write_text(text, encoding="utf-8")
@@ -230,16 +237,23 @@ def main() -> int:
     if not os.environ.get("SIDUS_HOME"):
         sys.exit("SIDUS_HOME must say where Sidus keeps its data")
     home, install = config.home(), args.install_dir
-    # The settings come first: they say where the data, and so the lock, are.
+    # The lock comes before anything is written. Python takes a few seconds to start, and in
+    # that time the plug-in cannot tell that a setup is on its way: three clicks started three
+    # first launches on 2026-12-12, two of which broke on the settings file. The settings say
+    # where the lock is, the new ones on a first launch.
     if args.presets:
-        write_config(install, home, args)
-    elif not (home / "config.toml").exists():
+        text = settings_text(install, args)
+    elif (home / "config.toml").exists():
+        text = (home / "config.toml").read_text(encoding="utf-8")
+    else:
         sys.exit("no settings yet: the first launch needs --presets")
-    where = paths()
-    held = lock(where["lock"])
+    held = lock(paths(home / tomllib.loads(text)["paths"]["data"])["lock"])
     if held is None:
         print("a refresh or a setup is already running", file=sys.stderr)
         return 3
+    if args.presets:
+        write_config(home, text)
+    where = paths()
     if args.background:
         try:
             os.setsid()

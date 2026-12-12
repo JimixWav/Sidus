@@ -443,6 +443,7 @@ $("#reorganiseYes").onclick = () => reorganiseAsked(true);
 $("#reorganiseNo").onclick = () => reorganiseAsked(false);
 
 // ---------------------------------------------------------------- first launch: no map yet
+const STARTING_MS = 30000;  // a first launch that has not shown up by then has failed to start
 const WELCOME_STEPS = [
   ["python", "Installation de Python et des bibliothèques"], ["model", "Téléchargement du modèle d'écoute (780 Mo)"],
   ["index", "Recherche des presets"], ["render", "Écoute des presets"], ["analyze", "Comparaison des sons"], ["map", "Dessin de la carte"],
@@ -461,6 +462,10 @@ function welcome(found) {
   return new Promise(resolve => {
     const installed = found.edition === "installed";
     let setup = found, chosen = "", clock = null;
+    // When « Construire la carte » was clicked. The job only shows as running once its Python has
+    // started and taken the lock, a few seconds later: until then the button stays off, or three
+    // impatient clicks start three jobs (2026-12-12).
+    let starting = 0;
     const steps = WELCOME_STEPS.filter(([step]) => installed || (step !== "python" && step !== "model"));
     $("#welcome").hidden = false;
     $("#welcomeIntro").textContent = installed
@@ -519,9 +524,17 @@ function welcome(found) {
       $("#welcomeBar").hidden = !s.running;
       const text = $("#welcomeText"); text.className = "";
       if (s.running) {
+        starting = 0;
         text.textContent = showSteps(s);
         return;
       }
+      const ended = s.finished && Date.parse(s.finished) >= starting - 2000;  // this start already failed or stopped
+      if (starting && Date.now() - starting < STARTING_MS && !ended) {
+        $("#welcomeGo").disabled = true;
+        text.textContent = "Démarrage…";
+        return;
+      }
+      starting = 0;
       clock = null;
       if (s.state === "done") {
         setup = await sidus.setupStatus(chosen);
@@ -544,6 +557,7 @@ function welcome(found) {
     $("#welcomeGo").onclick = async () => {
       $("#welcomeGo").disabled = true;
       const r = await sidus.setup(chosen || setup.presets);
+      if (r && r.ok) starting = Date.now();
       if (!r || !r.ok) { $("#welcomeText").className = "bad"; $("#welcomeText").textContent = `Impossible de commencer : ${r ? r.reason : "pas de réponse"}`; $("#welcomeGo").disabled = false; return; }
       follow();
     };
