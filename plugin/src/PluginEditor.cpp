@@ -155,6 +155,18 @@ juce::WebBrowserComponent::Options SidusEditor::options()
             log ("drag " + (info ? info->name : juce::String (presetArgument (args))) + ": " + (started ? "ok, " : "failed, ") + reason);
             done (object ({ { "ok", started }, { "reason", reason } }));
         })
+        .withNativeFunction ("copyName", [this] (Args args, Done done)
+        {
+            // Vital takes no dropped file (NOTES.md, 2026-12-12): the user pastes the name in the
+            // search of its preset browser instead, which lists the files by name.
+            const auto info = owner.library.find (presetArgument (args));
+            const auto name = info ? juce::File (info->path).getFileNameWithoutExtension() : juce::String();
+
+            if (name.isNotEmpty())
+                juce::SystemClipboard::copyTextToClipboard (name);
+            log ("copy name " + (name.isNotEmpty() ? name : "failed, unknown preset"));
+            done (name);
+        })
         .withNativeFunction ("reveal", [this] (Args args, Done done)
         {
             const auto info = owner.library.find (presetArgument (args));

@@ -721,3 +721,10 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
 - Forum de Vital : l'équipe indique de charger un `.vital` isolé par le menu ☰ « Open External Preset » ; le
   glisser de presets sur l'interface y est une demande d'utilisateurs.
 - Conséquence : la page dit à tort « Glisse ce cadre sur Vital pour charger le preset ».
+- Choix de l'utilisateur, en attendant les `.fst` de la phase 5 : « Copier le nom ». 0.1.3 : sur un preset Vital, la
+  fiche n'offre plus de glisser (presser-déplacer ne lance plus de glisser, un clic écoute toujours) mais un bouton
+  « Copier le nom » : le plugin met le nom du fichier sans `.vital` dans le presse-papiers (c'est ce que liste le
+  navigateur de presets de Vital) et la page dit quoi faire dans Vital. Aide de la page et LISEZMOI corrigés.
+  Vérifié dans l'aperçu (« Banana Wob » : bouton et consigne ; un preset Serum inchangé), tests du plugin (deux
+  éditions) et 246 tests Python verts. `dist/Sidus-0.1.3.pkg` : 33 Mo, sha256 `50a5a563…cf569af`, signature
+  valide, même identifiant « Smap ». Presse-papiers dans FL : pas encore essayé.

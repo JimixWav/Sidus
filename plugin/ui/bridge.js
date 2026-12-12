@@ -62,6 +62,7 @@ const sidus = (() => {
     setVolume: ([db]) => (volume = db),
     startDrag: () => ({ ok: false, reason: "seulement dans le plugin" }),
     reveal: () => false,
+    copyName: () => "nom du preset",  // the plug-in copies the file name to the clipboard
     favourites: () => [...favourites].sort((a, b) => a - b),
     refreshStatus: () => ({ ...fake }),
     refresh: ([reorganise, confirmed]) => { if (fake.running) return { ok: false, reason: "a refresh is already running" }; pretend(reorganise, confirmed); return { ok: true, reason: "" }; },
@@ -85,7 +86,7 @@ const sidus = (() => {
   }
 
   const api = { inPlugin, call, mapUrl: inPlugin ? "/data/map.json" : "../plugin-data/map.json" };
-  for (const name of ["status", "preset", "play", "stop", "setVolume", "startDrag", "reveal", "favourites", "setFavourite", "refreshStatus", "refresh", "stopRefresh",
+  for (const name of ["status", "preset", "play", "stop", "setVolume", "startDrag", "copyName", "reveal", "favourites", "setFavourite", "refreshStatus", "refresh", "stopRefresh",
                       "setupStatus", "chooseFolder", "setup", "log", "loadUiState", "saveUiState"])
     api[name] = (...params) => call(name, ...params);
 

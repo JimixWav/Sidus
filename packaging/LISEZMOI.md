@@ -1,8 +1,8 @@
 # Sidus : installer et essayer
 
 Sidus place tes presets Serum 2 et Vital sur une même carte, selon leur son : les sons qui se ressemblent sont
-voisins. Tu cliques sur un point pour l'écouter, tu glisses un preset sur la fenêtre de Serum ou de Vital pour l'y
-charger.
+voisins. Tu cliques sur un point pour l'écouter, tu glisses un preset sur la fenêtre de Serum pour l'y charger.
+Vital ne prend pas les presets glissés : « Copier le nom », puis colle-le dans la recherche de ses presets.
 
 ## Ce qu'il faut
 
@@ -14,10 +14,10 @@ charger.
 
 ## Installer
 
-1. Double-clique sur `Sidus-0.1.2.pkg`.
+1. Double-clique sur `Sidus-0.1.3.pkg`.
 2. macOS refuse peut-être de l'ouvrir (« Apple ne peut pas vérifier… ») : Sidus est gratuit et n'a pas de
    compte développeur Apple, qui est payant. Clique sur **OK**, puis ouvre **Réglages Système** →
-   **Confidentialité et sécurité**. Tout en bas, en face de « Sidus-0.1.2.pkg a été bloqué », clique sur
+   **Confidentialité et sécurité**. Tout en bas, en face de « Sidus-0.1.3.pkg a été bloqué », clique sur
    **Ouvrir quand même**, puis confirme avec ton mot de passe.
 3. Suis l'installateur. Il pose le plugin dans `/Library/Audio/Plug-Ins/` (VST3 et Audio Unit).
 

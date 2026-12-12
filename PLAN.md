@@ -280,8 +280,9 @@ des dossiers de presets (`sandbox-exec` n'existe que sur macOS). Plan détaillé
   demande de l'utilisateur, le 2026-12-12 : `dist/Sidus-0.1.2.pkg`, Vital trouvé au premier lancement (son
   `Vital.config`, sinon ~/Music/Vital), montré sur l'accueil, ajouté aux réglages et à la carte ; Serum 2 reste
   obligatoire. Essai de la 0.1.2 dans FL le même jour : carte de 2 360 presets construite seule en 21 min, un seul
-  premier lancement, « Vital marche » selon l'utilisateur. Reste : glisser un preset sur la fenêtre de Vital (pas
-  encore dans les journaux), le jugement à l'oreille des voisins (`data/reports/vital_neighbours.html`), puis pour 0.2.0 : Serum 2 facultatif, et Vital ajouté à une carte
+  premier lancement, « Vital marche » selon l'utilisateur. Vital refuse les presets glissés sur sa fenêtre : à la
+  place, bouton « Copier le nom » (0.1.3), à essayer dans FL ; les `.fst` de la phase 5 feront mieux. Reste aussi le
+  jugement à l'oreille des voisins (`data/reports/vital_neighbours.html`), puis pour 0.2.0 : Serum 2 facultatif, et Vital ajouté à une carte
   déjà construite (un « Rafraîchir » d'une 0.1.0 ou 0.1.1 ne l'ajoute pas)
 - Phase 7 : avancée avant les phases 5 et 6, le 2026-12-12. 7a en cours : `dist/Sidus-0.1.0.pkg` (32 Mo, macOS 14
   minimum à cause de torch) construit et essayé ici sans rien installer. Premier lancement en partant de zéro sur

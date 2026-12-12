@@ -22,6 +22,8 @@ const seconds = s => s.toFixed(1).replace(".", ",") + " s";
 const kind = p => `${ONE[p.c]}${p.g ? " (deviné)" : ""}`;
 const describe = p => [kind(p), p.p || "sans pack", SYNTHS[p.s]].join(" · ");
 const host = p => p.s === 3 ? "Vital" : "Serum";  // the window that takes the preset
+// Vital takes no dropped file (tried in FL on 2026-12-12, NOTES.md): its presets are copied by name.
+const takesDrop = p => !p || p.s !== 3;
 const traits = p => `Brillance ${p.b} Hz, ${ATTACKS[attack(p)]}, ${LENGTHS[length(p)]} (${seconds(p.d)})`;
 function compare(p, q) {  // q seen from p
   const octaves = Math.log2(q.b / p.b), same = [], other = [];
@@ -147,7 +149,7 @@ function draggable(el, id, onClick, onDouble) {
   let press = null;
   el.addEventListener("pointerdown", e => { if (e.button === 0) press = { x: e.clientX, y: e.clientY, sent: false }; });
   el.addEventListener("pointermove", async e => {
-    if (!press || press.sent || !(e.buttons & 1) || Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4) return;
+    if (!press || press.sent || !(e.buttons & 1) || !takesDrop(byId.get(id)) || Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4) return;
     press.sent = true; el.classList.add("dragging");
     const r = await sidus.startDrag(id);
     if (!r || !r.ok) { flash(`Glisser impossible : ${r ? r.reason : "pas de réponse"}`); el.classList.remove("dragging"); }
@@ -176,14 +178,17 @@ function panel() {
     $("#nearBox").hidden = true;
   } else {
     const grab = document.createElement("div"), title = document.createElement("h2");
-    grab.id = "grab"; grab.title = `Glisse ce preset sur la fenêtre de ${host(p)}`;
+    grab.id = "grab"; grab.title = takesDrop(p) ? `Glisse ce preset sur la fenêtre de ${host(p)}` : "";
     title.textContent = p.n; title.className = playing === p.i ? "playing" : "";
     grab.append(title, line(describe(p) + (p.au ? ` · ${p.au}` : "")), line(traits(p)));
     if (p.w) grab.append(line(`À vérifier : ${p.w}`, "meta warn"));
-    grab.append(Object.assign(document.createElement("small"), { textContent: `⇱ Glisse ce cadre sur ${host(p)} pour charger le preset` }));
+    grab.append(Object.assign(document.createElement("small"), { textContent: takesDrop(p)
+      ? `⇱ Glisse ce cadre sur ${host(p)} pour charger le preset`
+      : "Vital ne prend pas les presets glissés : « Copier le nom », puis dans Vital, clique sur le nom du preset en haut et colle-le (⌘V) dans la recherche." }));
     draggable(grab, p.i, () => listen(p.i));
     const actions = document.createElement("div"); actions.className = "row";
     actions.append(
+      ...takesDrop(p) ? [] : [button("Copier le nom", () => copyName(p), "Pour le retrouver dans les presets de Vital")],
       button("▶ Écouter", () => listen(p.i)),
       button(fav.has(p.i) ? "★ Favori" : "☆ Favori", () => toggleFavourite(p.i), "Touche F"),
       button("Afficher dans le Finder", () => sidus.reveal(p.i)),
@@ -312,7 +317,11 @@ function restore(text) {
   state.newOnly = false;  // the new presets of the last refresh: only while this window is open
 }
 
-function flash(text) { const f = $("#flash"); f.textContent = text; f.style.display = "block"; clearTimeout(flash.timer); flash.timer = setTimeout(() => f.style.display = "none", 3500); }
+function flash(text, ms = 3500) { const f = $("#flash"); f.textContent = text; f.style.display = "block"; clearTimeout(flash.timer); flash.timer = setTimeout(() => f.style.display = "none", ms); }
+async function copyName(p) {
+  const name = await sidus.copyName(p.i);
+  flash(name ? `« ${name} » copié. Dans Vital, clique sur le nom du preset en haut, puis colle-le (⌘V) dans la recherche.` : "Copie impossible", 8000);
+}
 
 // ---------------------------------------------------------------- start
 async function poll() {
