@@ -275,9 +275,13 @@ des dossiers de presets (`sandbox-exec` n'existe que sur macOS). Plan détaillé
 - Phase 6 : en cours, lancée le 2026-12-12. 6a faite : 249 presets Vital rendus, 100 % corrects, identiques refaits
   seuls, bibliothèque de Vital inchangée. 6b faite : une seule carte de 2 360 presets, les points Serum n'ont pas bougé,
   245 presets Vital sur 249 ont un Serum parmi leurs 10 voisins ; une copie identique n'est plus un voisin. 6c : filtre
-  « Vital » et recherche par synthé dans la page, plugin compilé. Reste : l'installer (FL fermé), l'essai dans FL
-  (filtre, écoute, glisser sur Vital) et le jugement à l'oreille des voisins (`data/reports/vital_neighbours.html`).
-  6d (Vital dans la version à installer) ensuite
+  « Vital » et recherche par synthé dans la page, plugin compilé. Sidus Dev n'a pas pu être essayé dans FL (FL gardait
+  sa fiche d'avant la phase 7a ; l'utilisateur a préféré tout nettoyer et passer par le `.pkg`). 6d avancée à la
+  demande de l'utilisateur, le 2026-12-12 : `dist/Sidus-0.1.2.pkg`, Vital trouvé au premier lancement (son
+  `Vital.config`, sinon ~/Music/Vital), montré sur l'accueil, ajouté aux réglages et à la carte ; Serum 2 reste
+  obligatoire. Reste : l'essai de la 0.1.2 dans FL (filtre, écoute, glisser sur Vital), le jugement à l'oreille des
+  voisins (`data/reports/vital_neighbours.html`), puis pour 0.2.0 : Serum 2 facultatif, et Vital ajouté à une carte
+  déjà construite (un « Rafraîchir » d'une 0.1.0 ou 0.1.1 ne l'ajoute pas)
 - Phase 7 : avancée avant les phases 5 et 6, le 2026-12-12. 7a en cours : `dist/Sidus-0.1.0.pkg` (32 Mo, macOS 14
   minimum à cause de torch) construit et essayé ici sans rien installer. Premier lancement en partant de zéro sur
   data/sample/ : bibliothèques en 48 s, modèle en 13 s, 12 presets sur la carte en 53 s (les 11 `.fxp` écartés

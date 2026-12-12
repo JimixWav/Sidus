@@ -19,6 +19,18 @@ juce::String pathOf (const juce::File& f)
 {
     return f == juce::File() ? juce::String() : f.getFullPathName();
 }
+
+int countFiles (const juce::File& folder, const juce::String& patterns)
+{
+    if (! folder.isDirectory())
+        return 0;
+
+    int count = 0;
+
+    for (const auto& entry : juce::RangedDirectoryIterator (folder, true, patterns, juce::File::findFiles))
+        count += entry.isHidden() ? 0 : 1;
+    return count;
+}
 } // namespace
 
 Setup::Places Setup::usualPlaces()
@@ -35,21 +47,35 @@ Setup::Places Setup::usualPlaces()
         places.serum2Presets.add (presets.getChildFile ("Serum 2 Presets/Presets"));
         places.serum1.add (plugins.getChildFile ("Serum.vst3"));
         places.serum1Presets.add (presets.getChildFile ("Serum Presets/Presets"));
+        places.vital.add (plugins.getChildFile ("Vital.vst3"));
     }
 
+    // Vital keeps its presets where its own settings say, ~/Music/Vital unless moved.
+    const auto moved = vitalDataDirectory (user.getChildFile ("Library/Application Support/vital/Vital.config"));
+
+    if (moved != juce::File())
+        places.vitalPresets.add (moved);
+    places.vitalPresets.add (user.getChildFile ("Music/Vital"));
     return places;
 }
 
 int Setup::countPresets (const juce::File& folder, bool serum2)
 {
-    if (! folder.isDirectory())
-        return 0;
+    return countFiles (folder, serum2 ? "*.SerumPreset;*.fxp" : "*.fxp");
+}
 
-    int count = 0;
+int Setup::countVitalPresets (const juce::File& folder)
+{
+    return countFiles (folder, "*.vital");
+}
 
-    for (const auto& entry : juce::RangedDirectoryIterator (folder, true, serum2 ? "*.SerumPreset;*.fxp" : "*.fxp", juce::File::findFiles))
-        count += entry.isHidden() ? 0 : 1;
-    return count;
+juce::File Setup::vitalDataDirectory (const juce::File& vitalConfig)
+{
+    if (! vitalConfig.existsAsFile())
+        return {};
+
+    const auto folder = juce::JSON::parse (vitalConfig.loadFileAsString())["data_directory"];
+    return folder.isString() && juce::File::isAbsolutePath (folder.toString()) ? juce::File (folder.toString()) : juce::File();
 }
 
 juce::int64 Setup::neededBytes (int presets)
@@ -89,6 +115,11 @@ juce::File Setup::presetsFolder (const juce::File& chosen) const
     return saved != juce::File() ? saved : firstExisting (where.serum2Presets, true);
 }
 
+juce::File Setup::vitalPresets() const
+{
+    return firstExisting (where.vital, false) == juce::File() ? juce::File() : firstExisting (where.vitalPresets, true);
+}
+
 juce::var Setup::describe (const juce::File& chosen) const
 {
     const auto presets = presetsFolder (chosen);
@@ -96,6 +127,8 @@ juce::var Setup::describe (const juce::File& chosen) const
     const auto serum1Presets = serum1 == juce::File() ? juce::File() : firstExisting (where.serum1Presets, true);
     const auto count = countPresets (presets, true);
     const auto serum1Count = countPresets (serum1Presets, false);
+    const auto vitalFolder = vitalPresets();
+    const auto vitalCount = countVitalPresets (vitalFolder);
     // The volume of the home, which may not exist yet.
     auto existing = paths.home;
 
@@ -113,8 +146,11 @@ juce::var Setup::describe (const juce::File& chosen) const
     result->setProperty ("serum1", pathOf (serum1));
     result->setProperty ("serum1Presets", pathOf (serum1Presets));
     result->setProperty ("serum1Count", serum1Count);
+    result->setProperty ("vital", pathOf (firstExisting (where.vital, false)));
+    result->setProperty ("vitalPresets", pathOf (vitalFolder));
+    result->setProperty ("vitalCount", vitalCount);
     result->setProperty ("freeBytes", existing.getBytesFreeOnVolume());
-    result->setProperty ("neededBytes", neededBytes (count + serum1Count));
+    result->setProperty ("neededBytes", neededBytes (count + serum1Count + vitalCount));
     return juce::var (result);
 }
 
@@ -129,6 +165,9 @@ juce::StringArray Setup::options (const juce::File& presets) const
 
     if (serum1 != juce::File() && serum1Presets != juce::File())
         result.addArray (juce::StringArray { "--serum1-vst3", serum1.getFullPathName(), "--serum1-presets", serum1Presets.getFullPathName() });
+
+    if (const auto vitalFolder = vitalPresets(); vitalFolder != juce::File())
+        result.addArray (juce::StringArray { "--vital-vst3", firstExisting (where.vital, false).getFullPathName(), "--vital-presets", vitalFolder.getFullPathName() });
 
     result.add ("--yes");  // the user asked for the whole map, however long it takes
     return result;

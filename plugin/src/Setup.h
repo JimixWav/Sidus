@@ -8,8 +8,8 @@ namespace sidus
 {
 
 /** What the first launch needs to know before it builds the map: where Serum 2 and its
-    presets are, whether Serum 1 is there too, and whether the disk has room. The page shows
-    it, the user may pick another preset folder, then sidus.setup does the rest. */
+    presets are, whether Serum 1 and Vital are there too, and whether the disk has room. The
+    page shows it, the user may pick another preset folder, then sidus.setup does the rest. */
 class Setup
 {
 public:
@@ -19,6 +19,8 @@ public:
         juce::Array<juce::File> serum2Presets;   // its library
         juce::Array<juce::File> serum1;          // Serum.vst3: optional, plays the .fxp presets
         juce::Array<juce::File> serum1Presets;
+        juce::Array<juce::File> vital;           // Vital.vst3: optional, its presets join the same map
+        juce::Array<juce::File> vitalPresets;    // Vital's data folder, where its .vital presets are
     };
 
     /** The usual places on macOS, for the whole machine and for this user. */
@@ -39,11 +41,19 @@ public:
     /** Preset files under a folder: .SerumPreset, and .fxp for Serum 1. */
     static int countPresets (const juce::File& folder, bool serum2);
 
+    /** Vital presets (.vital) under a folder. */
+    static int countVitalPresets (const juce::File& folder);
+
+    /** The `data_directory` of a Vital.config file, nothing else from it (it also holds the
+        user's Vital account). */
+    static juce::File vitalDataDirectory (const juce::File& vitalConfig);
+
     /** Disk space for the Python side, the model and the renders of `presets` presets. */
     static juce::int64 neededBytes (int presets);
 
 private:
     juce::File presetsFolder (const juce::File& chosen) const;
+    juce::File vitalPresets() const;  // none without Vital itself
 
     Paths paths;
     Places where;

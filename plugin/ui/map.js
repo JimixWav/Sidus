@@ -473,7 +473,7 @@ function welcome(found) {
       : "Édition de développement : la carte se construit avec le .venv et le config.toml du projet.";
 
     function showChecks() {
-      const count = setup.presetCount + setup.serum1Count, space = setup.freeBytes >= setup.neededBytes;
+      const count = setup.presetCount + setup.serum1Count + (setup.vitalCount || 0), space = setup.freeBytes >= setup.neededBytes;
       check("#checkSerum2", setup.serum2 ? "ok" : "no", setup.serum2 ? "Serum 2 est installé" : "Serum 2 est introuvable", setup.serum2 || "Attendu dans /Library/Audio/Plug-Ins/VST3/Serum2.vst3");
       check("#checkPresets", setup.presetCount ? "ok" : "no",
             setup.presetCount ? `${plural(setup.presetCount, "preset Serum 2", "presets Serum 2")}` : setup.presets ? "Aucun preset dans ce dossier" : "Dossier des presets introuvable",
@@ -485,6 +485,10 @@ function welcome(found) {
       check("#checkSerum1", setup.serum1 ? "ok" : "maybe",
             setup.serum1 ? `Serum 1 est installé : ${plural(setup.serum1Count, "preset", "presets")} de Serum 1 en plus` : "Serum 1 n'est pas installé (facultatif)",
             setup.serum1 ? setup.serum1Presets : "Les vieux presets .fxp de ta bibliothèque seront laissés de côté.");
+      check("#checkVital", setup.vitalPresets ? "ok" : "maybe",
+            setup.vitalPresets ? `Vital est installé : ${plural(setup.vitalCount, "preset Vital", "presets Vital")} en plus`
+              : setup.vital ? "Vital est installé, mais pas son dossier de presets" : "Vital n'est pas installé (facultatif)",
+            setup.vitalPresets || (setup.vital ? "Attendu dans ~/Music/Vital, ou là où Vital le range." : "La carte montrera seulement Serum."));
       check("#checkSpace", space ? "ok" : "no", `${gb(setup.freeBytes)} libres sur le disque`, `${gb(setup.neededBytes)} nécessaires, dans ${setup.home}`);
       const ready = (setup.serum2 || !installed) && setup.presetCount > 0 && space;
       $("#welcomeGo").disabled = !ready;

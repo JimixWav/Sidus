@@ -664,3 +664,37 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
   (12 presets, `[vital]` vide, aucun preset Vital) ; les deux autres sont sortis avec « a refresh or a setup is
   already running », sans trace d'erreur. Le premier démarré n'est pas forcément celui qui gagne : ici le deuxième,
   son Python ayant démarré plus vite. Dossiers d'essai supprimés ensuite.
+
+## 2026-12-12, phase 6d : Vital dans la version à installer (0.1.2)
+
+### Nettoyage demandé par l'utilisateur, FL fermé
+- Mis à la corbeille (`~/.Trash/Sidus.vst3`, `~/.Trash/Sidus`) : Sidus Dev, et les données de l'édition installée
+  (3,0 Go : carte de 2 111 presets du matin, bibliothèques Python, modèle). Restent, à supprimer par l'utilisateur
+  (propriétaire root) : `/Library/Audio/Plug-Ins/VST3/Sidus.vst3`, `/Library/Audio/Plug-Ins/Components/Sidus.component`,
+  `/Library/Application Support/Sidus`. Le reçu `community.sidus.pkg` reste (sans effet).
+
+### Où le plugin trouve Vital
+- `Vital.vst3` dans `/Library/Audio/Plug-Ins/VST3/` puis `~/Library/Audio/Plug-Ins/VST3/`.
+- Ses presets : `data_directory` de `~/Library/Application Support/vital/Vital.config` (un objet JSON ; ici
+  `/Users/Jimix/Music/Vital`, lu seul par `python3 -c`, sans afficher le reste du fichier qui contient le compte
+  Vital), sinon `~/Music/Vital`. Seule cette clé est lue (`Setup::vitalDataDirectory`), rien n'est écrit ni journalisé.
+- Sans `Vital.vst3`, pas de presets Vital, même si le dossier existe. Vital trouvé : `--vital-vst3` et
+  `--vital-presets` passés à `sidus.setup`, qui les écrit sous `[vital]` et ajoute le dossier aux dossiers protégés
+  (sauf s'il y est déjà, comme `~/Music/Vital`). L'accueil montre « Vital est installé : N presets Vital en plus ».
+  Serum 2 reste obligatoire.
+
+### Essais
+- Tests : 246 Python ; tests C++ du plugin, édition de développement et édition installée.
+- Un test C++ (`Refresh / started in the background…`, attente de 2 s qu'une ligne arrive dans le journal) a échoué
+  une fois, quand le `.pkg` se construisait pendant que pytest tournait ; il passe seul. Attente portée à 10 s.
+- `dist/Sidus-0.1.2.pkg` (32 Mo, sha256 `628fa64b…3a71f1`), déplié dans le scratchpad, maison de test, `env -i`,
+  lancé comme le plugin le fait quand il trouve Serum 2 et Vital, sur `data/sample/serum2` et `data/sample/vital` :
+  bibliothèques et modèle téléchargés, 43 presets trouvés (23 Serum dont 11 non pris en charge, 20 Vital), 32 rendus
+  sans échec (12 Serum en 13 s, 20 Vital en 12 s), analyse en 42 s, carte de 32 points (12 Serum 2, 20 Vital).
+  Les 20 points Vital ont un preset Serum parmi leurs voisins. Les 327 fichiers de `~/Music/Vital` et de
+  `~/Library/Application Support/vital` sont inchangés (taille et date, avant et après). Aucune trace d'erreur.
+  Dossiers d'essai supprimés ensuite.
+- Le plugin du `.pkg` contient le nouvel accueil (`checkVital`), version 0.1.2, et garde « Sidus » et l'identifiant
+  « Smap » : FL le reconnaît sous sa fiche existante.
+- Limite : une installation 0.1.0 ou 0.1.1 déjà construite n'ajoute pas Vital à son « Rafraîchir » (ses réglages ont
+  `[vital]` vide). Pour 0.2.0.

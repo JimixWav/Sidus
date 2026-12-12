@@ -3,7 +3,8 @@
 Usage (by the plug-in):
     SIDUS_HOME=~/Library/Application\\ Support/Sidus PYTHONPATH=<install dir>/sidus.whl \\
     <install dir>/runtime/bin/python3 -m sidus.setup --install-dir <install dir> [--presets FOLDER
-        [--serum2-vst3 PATH] [--serum1-vst3 PATH] [--serum1-presets FOLDER]] [--reorganise] [--yes]
+        [--serum2-vst3 PATH] [--serum1-vst3 PATH] [--serum1-presets FOLDER]
+        [--vital-vst3 PATH] [--vital-presets FOLDER]] [--reorganise] [--yes]
 
 The plug-in's Refresh button runs it too, without --presets: it then only checks that the
 environment matches the installed version, and goes on with the refresh.
@@ -90,12 +91,13 @@ def settings_text(install: Path, args: argparse.Namespace) -> str:
     """The settings of a first launch, or of a change of preset folder: the installer's defaults
     with this Mac's folders."""
     template = (install / "config.default.toml").read_text(encoding="utf-8")
-    read_only = protected([args.presets, args.serum1_presets], tomllib.loads(template)["safety"]["read_only"])
+    vital = bool(args.vital_vst3 and args.vital_presets)  # Vital is optional, and needs both
+    folders = [args.presets, args.serum1_presets] + [args.vital_presets] * vital
+    read_only = protected(folders, tomllib.loads(template)["safety"]["read_only"])
     values = {("serum2", "presets"): args.presets, ("serum2", "vst3"): args.serum2_vst3,
               ("serum1", "presets"): args.serum1_presets or "", ("serum1", "vst3"): args.serum1_vst3 or "",
-              ("safety", "read_only"): read_only,
-              # Vital joins the installed edition with phase 6d, once its first launch knows of it.
-              ("vital", "vst3"): "", ("vital", "presets"): ""}
+              ("vital", "vst3"): args.vital_vst3 if vital else "", ("vital", "presets"): args.vital_presets if vital else "",
+              ("safety", "read_only"): read_only}
     return render_config(template, values)
 
 
@@ -230,6 +232,8 @@ def main() -> int:
     parser.add_argument("--serum2-vst3", default="/Library/Audio/Plug-Ins/VST3/Serum2.vst3")
     parser.add_argument("--serum1-vst3", default="")
     parser.add_argument("--serum1-presets", default="")
+    parser.add_argument("--vital-vst3", default="", help="Vital.vst3, optional: its presets join the map")
+    parser.add_argument("--vital-presets", default="", help="Vital's data folder, where its presets are")
     parser.add_argument("--background", action="store_true", help="started by the plug-in: own session, low priority")
     parser.add_argument("--reorganise", action="store_true", help="passed on to sidus.refresh")
     parser.add_argument("--yes", action="store_true", help="passed on to sidus.refresh")

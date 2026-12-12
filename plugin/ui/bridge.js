@@ -38,7 +38,8 @@ const sidus = (() => {
   const first = new URLSearchParams(location.search).has("first");
   const where = { edition: "installed", ready: !first, home: "/Users/toi/Library/Application Support/Sidus", serum2: "/Library/Audio/Plug-Ins/VST3/Serum2.vst3",
                   presets: "/Library/Audio/Presets/Xfer Records/Serum 2 Presets/Presets", presetsExist: true, presetCount: 1660, serum1: "", serum1Presets: "",
-                  serum1Count: 0, freeBytes: 240e9, neededBytes: 3.6e9 };
+                  serum1Count: 0, vital: "/Library/Audio/Plug-Ins/VST3/Vital.vst3", vitalPresets: "/Users/toi/Music/Vital", vitalCount: 249,
+                  freeBytes: 240e9, neededBytes: 3.8e9 };
   if (first) fake = { };
   function settingUp() {
     const steps = [["python", 0, 56], ["python", 20, 56], ["python", 56, 56], ["model", 0, 780e6], ["model", 300e6, 780e6], ["model", 780e6, 780e6], ["index", 0, 0],

@@ -334,7 +334,7 @@ public:
 
     static bool waitFor (std::function<bool()> condition)
     {
-        for (int i = 0; i < 100; ++i, juce::Thread::sleep (20))
+        for (int i = 0; i < 500; ++i, juce::Thread::sleep (20))  // 10 s: a busy Mac (2026-12-12, during pytest) took over 2
             if (condition())
                 return true;
         return false;
@@ -449,12 +449,31 @@ public:
         places.serum2Presets.add (presets);
         places.serum1.add (dir.getChildFile ("VST3/Serum.vst3"));  // not installed
         places.serum1Presets.add (dir.getChildFile ("Serum Presets/Presets"));
+        const auto vital = dir.getChildFile ("VST3/Vital.vst3");
+        const auto vitalData = dir.getChildFile ("Sons/Vital");
+        vital.createDirectory();
+        vitalData.getChildFile ("Factory/Presets").createDirectory();
+        vitalData.getChildFile ("Factory/Presets/Pluck.vital").create();
+        vitalData.getChildFile ("Factory/Presets/Pad.vital").create();
+        vitalData.getChildFile ("Factory/Wavetables/Saw.vitaltable").create();
+        const auto vitalConfig = dir.getChildFile ("Vital.config");
+        vitalConfig.replaceWithText ("{\"data_directory\":" + juce::JSON::toString (vitalData.getFullPathName()) + ",\"email\":\"x@y.z\"}");
+        places.vital.add (vital);
+        places.vitalPresets.add (Setup::vitalDataDirectory (vitalConfig));
+        places.vitalPresets.add (dir.getChildFile ("Music/Vital"));  // not there
         const Setup setup (Paths { dir.getChildFile ("home") }, places);
 
         beginTest ("presets counted, hidden files and other files left out");
         expectEquals (Setup::countPresets (presets, true), 2);
         expectEquals (Setup::countPresets (presets, false), 1);
         expectEquals (Setup::countPresets (dir.getChildFile ("missing"), true), 0);
+        expectEquals (Setup::countVitalPresets (vitalData), 2);
+
+        beginTest ("Vital's data folder, from its settings");
+        expectEquals (Setup::vitalDataDirectory (vitalConfig).getFullPathName(), vitalData.getFullPathName());
+        expect (Setup::vitalDataDirectory (dir.getChildFile ("none.config")) == juce::File());
+        dir.getChildFile ("odd.config").replaceWithText ("{\"data_directory\": 3}");
+        expect (Setup::vitalDataDirectory (dir.getChildFile ("odd.config")) == juce::File());
 
         beginTest ("first launch: what was found, no map yet");
         {
@@ -464,8 +483,11 @@ public:
             expectEquals (found["presets"].toString(), presets.getFullPathName());
             expectEquals ((int) found["presetCount"], 2);
             expectEquals (found["serum1"].toString(), juce::String());
+            expectEquals (found["vital"].toString(), vital.getFullPathName());
+            expectEquals (found["vitalPresets"].toString(), vitalData.getFullPathName());
+            expectEquals ((int) found["vitalCount"], 2);
             expect ((juce::int64) found["freeBytes"] > 0, "measured on the nearest folder that exists");
-            expect ((juce::int64) found["neededBytes"] == Setup::neededBytes (2));
+            expect ((juce::int64) found["neededBytes"] == Setup::neededBytes (4));
         }
 
         beginTest ("another folder chosen by the user");
@@ -497,8 +519,20 @@ public:
            #if defined (SIDUS_DEV_HOME)
             expectEquals (options.joinIntoString (" "), juce::String ("--yes"));
            #else
-            expectEquals (options.joinIntoString ("|"), "--presets|" + presets.getFullPathName() + "|--serum2-vst3|" + serum2.getFullPathName() + "|--yes");
+            expectEquals (options.joinIntoString ("|"), "--presets|" + presets.getFullPathName() + "|--serum2-vst3|" + serum2.getFullPathName()
+                                                         + "|--vital-vst3|" + vital.getFullPathName() + "|--vital-presets|" + vitalData.getFullPathName() + "|--yes");
            #endif
+        }
+
+        beginTest ("no Vital, no Vital presets, even when its folder is there");
+        {
+            Setup::Places without = places;
+            without.vital.clear();
+            without.vital.add (dir.getChildFile ("VST3/None.vst3"));
+            const Setup other (Paths { dir.getChildFile ("home") }, without);
+            expectEquals (other.describe()["vitalPresets"].toString(), juce::String());
+            expectEquals ((int) other.describe()["vitalCount"], 0);
+            expect (! other.options (presets).contains ("--vital-presets"));
         }
 
         dir.deleteRecursively();

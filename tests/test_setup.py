@@ -59,15 +59,34 @@ def test_first_settings_from_the_project_defaults(tmp_path, monkeypatch):
     home, install = tmp_path / "home", _install_dir(tmp_path)
     monkeypatch.setenv("SIDUS_HOME", str(home))
     args = argparse.Namespace(presets="/Volumes/Sons/Serum 2", serum2_vst3="/Library/Audio/Plug-Ins/VST3/Serum2.vst3",
-                              serum1_presets="", serum1_vst3="")
+                              serum1_presets="", serum1_vst3="", vital_vst3="", vital_presets="")
     setup.write_config(home, setup.settings_text(install, args))
     settings = config.load()
     assert config.home() == home and config.data_dir() == home / "data"
     assert settings["serum2"]["presets"] == "/Volumes/Sons/Serum 2"
     assert settings["serum1"] == {"vst3": "", "presets": ""}
-    assert settings["vital"] == {"vst3": "", "presets": ""}  # not before phase 6d
+    assert settings["vital"] == {"vst3": "", "presets": ""}  # no Vital on this Mac
     assert settings["safety"]["read_only"][-1] == "/Volumes/Sons/Serum 2"
     assert settings["analysis"] == tomllib.loads((ROOT / "config.toml").read_text())["analysis"]
+
+
+def test_vital_found_by_the_plugin_joins_the_settings(tmp_path, monkeypatch):
+    home, install = tmp_path / "home", _install_dir(tmp_path)
+    monkeypatch.setenv("SIDUS_HOME", str(home))
+    args = argparse.Namespace(presets="/Volumes/Sons/Serum 2", serum2_vst3="/Library/Audio/Plug-Ins/VST3/Serum2.vst3",
+                              serum1_presets="", serum1_vst3="",
+                              vital_vst3="/Library/Audio/Plug-Ins/VST3/Vital.vst3", vital_presets="/Volumes/Sons/Vital")
+    setup.write_config(home, setup.settings_text(install, args))
+    settings = config.load()
+    assert settings["vital"] == {"vst3": "/Library/Audio/Plug-Ins/VST3/Vital.vst3", "presets": "/Volumes/Sons/Vital"}
+    assert settings["safety"]["read_only"][-2:] == ["/Volumes/Sons/Serum 2", "/Volumes/Sons/Vital"]
+    # Vital's usual folders are protected already, and not twice.
+    args.vital_presets = "~/Music/Vital"
+    settings = tomllib.loads(setup.settings_text(install, args))
+    assert settings["safety"]["read_only"].count("~/Music/Vital") == 1
+    # Half of Vital is no Vital.
+    args.vital_vst3 = ""
+    assert tomllib.loads(setup.settings_text(install, args))["vital"] == {"vst3": "", "presets": ""}
 
 
 def test_without_sidus_home_the_project_is_home(monkeypatch):
