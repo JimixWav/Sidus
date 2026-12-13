@@ -2,6 +2,7 @@
 // and by tests/test_plugin.py. Exit code 0 when every test passes.
 
 #include "Favourites.h"
+#include "Language.h"
 #include "PresetLibrary.h"
 #include "PreviewPlayer.h"
 #include "Refresh.h"
@@ -564,6 +565,56 @@ public:
     }
 };
 
+class LanguageTests final : public juce::UnitTest
+{
+public:
+    LanguageTests() : UnitTest ("Language") {}
+
+    void runTest() override
+    {
+        const auto dir = juce::File::createTempFile ("sidus-language");
+        dir.createDirectory();
+        const auto settings = dir.getChildFile ("reg.xml");
+        const auto write = [&settings] (const juce::String& language)
+        {
+            settings.replaceWithText ("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<XMLReg><Key Name=\"Key1\"><Key Name=\"HKEY_CURRENT_USER\"><Key Name=\"Software\">"
+                                      "<Key Name=\"Image-Line\"><Key Name=\"Shared\"><Key Name=\"Paths\"><Value Name=\"Language\" Type=\"2\">no</Value></Key>"
+                                      "<Key Name=\"Language\"><Value Name=\"Program language\" Type=\"2\">" + language + "</Value>"
+                                      "<Value Name=\"Regional note names\" Type=\"2\">0</Value></Key></Key></Key></Key></Key></Key></XMLReg>\n");
+        };
+
+        beginTest ("FL Studio's language, as its settings keep it");
+        write ("fr");
+        expectEquals (Language::ofFlStudio (settings), juce::String ("fr"));
+        expectEquals (Language::ofFlStudio (dir.getChildFile ("missing.xml")), juce::String());
+        settings.replaceWithText ("not xml");
+        expectEquals (Language::ofFlStudio (settings), juce::String());
+
+        beginTest ("French or English");
+        expectEquals (Language::supported ("fr-CH"), juce::String ("fr"));
+        expectEquals (Language::supported ("fr_FR"), juce::String ("fr"));
+        expectEquals (Language::supported ("it-CH"), juce::String ("en"));
+        expectEquals (Language::supported (""), juce::String ("en"));
+
+        beginTest ("FL Studio first, then the Mac");
+        write ("de");
+        expectEquals (Language::pick (true, settings, "fr-CH"), juce::String ("en"), "FL in German: English, not the Mac's French");
+        write ("fr");
+        expectEquals (Language::pick (true, settings, "en-US"), juce::String ("fr"));
+        expectEquals (Language::pick (false, settings, "en-US"), juce::String ("en"), "another host: the Mac's language");
+        expectEquals (Language::pick (true, dir.getChildFile ("missing.xml"), "fr-CH"), juce::String ("fr"));
+
+        if (Language::flSettings().existsAsFile())  // this Mac's FL Studio: its real settings parse (read only)
+        {
+            beginTest ("the settings of this Mac's FL Studio");
+            expectEquals (Language::ofFlStudio (Language::flSettings()).length(), 2);
+        }
+
+        dir.deleteRecursively();
+    }
+};
+
+static LanguageTests languageTests;
 static PreviewPlayerTests previewPlayerTests;
 static PresetLibraryTests presetLibraryTests;
 static FavouritesTests favouritesTests;
@@ -574,7 +625,7 @@ int main()
 {
     juce::UnitTestRunner runner;
     runner.setAssertOnFailure (false);
-    runner.runTests ({ &previewPlayerTests, &presetLibraryTests, &favouritesTests, &refreshTests, &setupTests });  // not JUCE's own tests
+    runner.runTests ({ &languageTests, &previewPlayerTests, &presetLibraryTests, &favouritesTests, &refreshTests, &setupTests });  // not JUCE's own tests
 
     int failures = 0;
 

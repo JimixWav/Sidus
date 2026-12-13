@@ -731,3 +731,17 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
 - Essai de la 0.1.3 dans FL par l'utilisateur, installée par-dessus la 0.1.2 (carte gardée) : « Oui, ça marche ».
   `plugin.log` : édition 0.1.3 ouverte à 16 h 55 min 16 s, « copy name C - Bass 22 - Deep SUB » à 16 h 55 min 28 s,
   « copy name Banana Wob » à 16 h 55 min 53 s ; le nom collé dans la recherche de Vital y retrouve le preset.
+
+### La langue de FL Studio est dans ses propres réglages (2026-12-13, lecture seule)
+- `~/Library/Preferences/Image-Line/reg.xml` (XML, imite le registre Windows) garde la langue des menus de FL,
+  à part de celle du Mac. Chemin des clés, trouvé en parcourant le fichier avec `xml.etree` sans rien écrire :
+  `Key1/HKEY_CURRENT_USER/Software/Image-Line/Shared/Language`, valeur `<Value Name="Program language" Type="2">fr</Value>`.
+  Sur ce Mac : `fr`, alors que la langue du Mac est `fr-CH` puis `it-CH` (AppleLanguages).
+- FL 26.2 a les langues de, en, es, fr, ja, ko, vi, zh (`FL/System/Languages/*.moe` dans l'application).
+- Choix de la phase 8c : français si FL est en français, anglais sinon (FL en allemand : anglais, même sur un
+  Mac en français) ; hors de FL (`juce::PluginHostType().isFruityLoops()` faux) ou sans ce réglage, la langue
+  du Mac (`juce::SystemStats::getDisplayLanguage()`). Le plugin l'écrit dans `plugin.log` à l'ouverture
+  (« language fr (host …, Mac …) »). Test du plugin : le `reg.xml` réel de ce Mac se lit (code de 2 lettres).
+- `map.json` passe au format 2 : `w` est la raison du rendu en anglais (`renders.reason`), traduite par la page
+  (`words-fr.js`, même table que `sidus.reasons`). Une carte au format 1 garde ses raisons en français jusqu'au
+  prochain « Rafraîchir ».

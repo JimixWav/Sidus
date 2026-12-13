@@ -26,6 +26,7 @@ private:
     juce::var describe (int presetId) const;
 
     SidusProcessor& owner;
+    const juce::String language;  // "en" or "fr", for the page and the folder dialog
     std::unique_ptr<juce::FileChooser> chooser;  // the folder dialog, while it is open
     juce::WebBrowserComponent web;  // last: destroyed first, before what its functions use
 

@@ -295,7 +295,8 @@ def build() -> None:
     DIST.mkdir(exist_ok=True)
     product = DIST / f"Sidus-{version()}.pkg"
     plugin._run("productbuild", "--distribution", distribution, "--resources", resources, "--package-path", STAGE, product)
-    shutil.copy2(PACKAGING / "LISEZMOI.md", DIST / "LISEZMOI.md")
+    for readme in ("README.md", "LISEZMOI.md"):  # English, French
+        shutil.copy2(PACKAGING / readme, DIST / readme)
     print(f"{product.relative_to(ROOT)}: {product.stat().st_size / 1e6:.0f} MB, macOS {macos_min()} or later")
 
 

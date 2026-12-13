@@ -38,13 +38,14 @@ endif()
 
 set(SIDUS_CORE_SOURCES
     src/Favourites.cpp
+    src/Language.cpp
     src/PreviewPlayer.cpp
     src/PresetLibrary.cpp
     src/Refresh.cpp
     src/Setup.cpp)
 
 # The page, built into the plug-in.
-juce_add_binary_data(SidusUi SOURCES ui/index.html ui/map.js ui/bridge.js)
+juce_add_binary_data(SidusUi SOURCES ui/index.html ui/map.js ui/bridge.js ui/words-en.js ui/words-fr.js)
 
 juce_add_plugin(Sidus
     PRODUCT_NAME "Sidus"

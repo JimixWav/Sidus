@@ -28,13 +28,13 @@ def test_types_come_from_the_view_with_guesses_marked(lib):
     assert (points["Enigma"]["c"], points["Enigma"]["g"]) == ("bass", 1)
 
 
-def test_doubtful_renders_carry_their_reason_in_french_and_missing_presets_leave(lib):
+def test_doubtful_renders_carry_their_reason_and_missing_presets_leave(lib):
     lib.run()
     with lib.db:
         lib.db.execute("UPDATE renders SET status = 'flagged', reason = 'missing file: /x.wav' WHERE preset_id = ?", (lib.ids["PL - A"],))
         lib.db.execute("UPDATE presets SET status = 'missing' WHERE id = ?", (lib.ids["PL - B"],))
     points = {p["n"]: p for p in mapdata.build(lib.db)["points"]}
-    assert points["PL - A"]["w"] == "fichier introuvable: /x.wav"
+    assert points["PL - A"]["w"] == "missing file: /x.wav"  # in English: the page translates
     assert "PL - B" not in points
     assert all(lib.ids["PL - B"] not in p["nn"] for p in points.values())
 

@@ -3,7 +3,8 @@
 // "__juce__complete"), rewritten here to keep the page free of build steps.
 // Outside the plug-in (a browser on data/reports/plugin-ui/), `sidus.inPlugin` is false: the
 // map comes through the reports server and sounds play in the browser, to try the page.
-// With `?first` in the address, the page starts with the first launch, played in slow motion.
+// With `?first` in the address, the page starts with the first launch, played in slow motion;
+// `?lang=en` or `?lang=fr` plays FL Studio's language (else the browser's).
 "use strict";
 
 const sidus = (() => {
@@ -38,9 +39,9 @@ const sidus = (() => {
   const first = new URLSearchParams(location.search).has("first");
   // `?first&only=vital`, `?first&only=serum`, `?first&only=none`: the welcome of a Mac with one synth, or none.
   const only = new URLSearchParams(location.search).get("only");
-  const where = { edition: "installed", ready: !first, home: "/Users/toi/Library/Application Support/Sidus", serum2: "/Library/Audio/Plug-Ins/VST3/Serum2.vst3",
+  const where = { edition: "installed", ready: !first, home: "/Users/you/Library/Application Support/Sidus", serum2: "/Library/Audio/Plug-Ins/VST3/Serum2.vst3",
                   presets: "/Library/Audio/Presets/Xfer Records/Serum 2 Presets/Presets", presetsExist: true, presetCount: 1660, serum1: "", serum1Presets: "",
-                  serum1Count: 0, vital: "/Library/Audio/Plug-Ins/VST3/Vital.vst3", vitalPresets: "/Users/toi/Music/Vital", vitalCount: 249,
+                  serum1Count: 0, vital: "/Library/Audio/Plug-Ins/VST3/Vital.vst3", vitalPresets: "/Users/you/Music/Vital", vitalCount: 249,
                   freeBytes: 240e9, neededBytes: 3.8e9 };
   if (only === "vital" || only === "none") Object.assign(where, { serum2: "", presets: "", presetsExist: false, presetCount: 0, serum1Count: 0 });
   if (only === "serum" || only === "none") Object.assign(where, { vital: "", vitalPresets: "", vitalCount: 0 });
@@ -64,16 +65,17 @@ const sidus = (() => {
     play: ([id]) => { audio.src = `../sounds/${id}.flac`; audio.dataset.id = id; audio.volume = Math.min(1, 10 ** (volume / 20)); audio.play().catch(() => {}); return true; },
     stop: () => { audio.pause(); return null; },
     setVolume: ([db]) => (volume = db),
-    startDrag: () => ({ ok: false, reason: "seulement dans le plugin" }),
+    startDrag: () => ({ ok: false, reason: "only in the plug-in" }),
     reveal: () => false,
-    copyName: () => "nom du preset",  // the plug-in copies the file name to the clipboard
+    copyName: () => "preset name",  // the plug-in copies the file name to the clipboard
     favourites: () => [...favourites].sort((a, b) => a - b),
     refreshStatus: () => ({ ...fake }),
     refresh: ([reorganise, confirmed]) => { if (fake.running) return { ok: false, reason: "a refresh is already running" }; pretend(reorganise, confirmed); return { ok: true, reason: "" }; },
     stopRefresh: () => { if (!fake.running) return false; fake = { state: "stopped", running: false, finished: new Date().toISOString() }; return true; },
     setFavourite: ([id, on]) => { on ? favourites.add(id) : favourites.delete(id); return [...favourites].sort((a, b) => a - b); },
     setupStatus: ([chosen]) => chosen ? { ...where, presets: chosen, presetCount: 12 } : { ...where },
-    chooseFolder: () => prompt("Dossier des presets", where.presets) || "",
+    chooseFolder: () => prompt("Serum 2 preset folder", where.presets) || "",
+    language: () => new URLSearchParams(location.search).get("lang") || (navigator.language.startsWith("fr") ? "fr" : "en"),
     setup: () => { if (fake.running) return { ok: false, reason: "a refresh is already running" }; settingUp(); window.sidusStartups = startups; return { ok: true, reason: "" }; },
     log: ([text]) => console.log(text),
     loadUiState: () => saved,
@@ -91,7 +93,7 @@ const sidus = (() => {
 
   const api = { inPlugin, call, mapUrl: inPlugin ? "/data/map.json" : "../plugin-data/map.json" };
   for (const name of ["status", "preset", "play", "stop", "setVolume", "startDrag", "copyName", "reveal", "favourites", "setFavourite", "refreshStatus", "refresh", "stopRefresh",
-                      "setupStatus", "chooseFolder", "setup", "log", "loadUiState", "saveUiState"])
+                      "setupStatus", "chooseFolder", "setup", "language", "log", "loadUiState", "saveUiState"])
     api[name] = (...params) => call(name, ...params);
 
   // Errors of the page end up in data/logs/plugin.log, the only place to read them in FL.

@@ -16,9 +16,8 @@ from pathlib import Path
 
 from . import analyze, config
 from .progress import write_json as write
-from .reasons import french
-
-FORMAT = 1  # bumped when the page must change to read the file
+# 2 (2026-12-13): "w" is the render reason in English, which the page says in its own language.
+FORMAT = 2  # bumped when the page must change to read the file
 SERUM1, SERUM2, VITAL = 1, 2, 3  # the page's codes for the synths: "s" of each point
 
 
@@ -67,7 +66,7 @@ def build(db: sqlite3.Connection, plugins: set[str] | None = None) -> dict:
             "c": r["category"] or "",
             "g": int(r["category_source"] == "guessed"),
             "s": synth(r["plugin"], r["path"]),
-            "w": french(r["reason"]) if r["status"] != "ok" else "",
+            "w": r["reason"] if r["status"] != "ok" else "",
             "t": json.loads(r["tags"]),
             "b": round(r["brightness_hz"]),
             "a": round(r["attack_s"], 3),

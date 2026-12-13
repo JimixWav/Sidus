@@ -5,8 +5,23 @@
 "use strict";
 
 const $ = q => document.querySelector(q);
-const KINDS = { bass: "Basses", lead: "Leads", pad: "Pads", pluck: "Plucks", keys: "Claviers", fx: "Effets", perc: "Percussions", seq: "Séquences", chord: "Accords", other: "Autres", "": "Sans type" };
-const ONE = { bass: "basse", lead: "lead", pad: "pad", pluck: "pluck", keys: "clavier", fx: "effet", perc: "percussion", seq: "séquence", chord: "accord", other: "autre", "": "sans type" };
+
+// ---------------------------------------------------------------- words: English, or French when FL Studio speaks French
+// The words are in words-en.js and words-fr.js; the plug-in says which language (sidus.language).
+let LANG = "en", KINDS = WORDS.en.kinds, ONE = WORDS.en.one;
+function say(key, ...args) { const w = WORDS[LANG][key] ?? WORDS.en[key]; return typeof w === "function" ? w(...args) : w; }
+function num(n, digits = 0) { return Number(n).toLocaleString(LANG, { minimumFractionDigits: digits, maximumFractionDigits: digits }); }
+function count(n, one, many) { return `${num(n)} ${(WORDS[LANG].plural || WORDS.en.plural)(n) ? many : one}`; }
+function speak(lang) {
+  LANG = WORDS[lang] ? lang : "en";
+  KINDS = say("kinds"); ONE = say("one");
+  document.documentElement.lang = LANG;
+  for (const el of document.querySelectorAll("[data-t]")) el.textContent = say(el.dataset.t);
+  for (const attr of ["placeholder", "title", "aria-label"])
+    for (const el of document.querySelectorAll(`[data-t-${attr}]`)) el.setAttribute(attr, say(el.getAttribute(`data-t-${attr}`)));
+}
+// The reason a render is doubtful, written in English by sidus (map format 2).
+const reasonOf = text => say("reasons").reduce((said, [english, here]) => said.replace(english, here), text);
 const SYNTHS = { 2: "Serum 2", 1: "Serum 1", 3: "Vital" };  // "s" of each point (sidus.mapdata), in the order of the filter
 const PAD = 18, HIT = 14, SHOWN = 10, MAX_ZOOM = 40, MAX_FOUND = 60;
 
@@ -16,8 +31,8 @@ let found = [], cursor = -1, history = [], playing = 0, hoverId = 0, drag = null
 const canvas = $("#map"), g = canvas.getContext("2d"), mini = $("#mini"), tip = $("#tip");
 
 // ---------------------------------------------------------------- what is said of a sound
-const kind = p => `${ONE[p.c]}${p.g ? " (deviné)" : ""}`;
-const describe = p => [SYNTHS[p.s], kind(p), p.p || "sans pack"].join(" · ");
+const kind = p => `${ONE[p.c]}${p.g ? say("guessed") : ""}`;
+const describe = p => [SYNTHS[p.s], kind(p), p.p || say("noPack")].join(" · ");
 const host = p => p.s === 3 ? "Vital" : "Serum";  // the window that takes the preset
 // Vital takes no dropped file (tried in FL on 2026-12-12, NOTES.md): its presets are copied by name.
 const takesDrop = p => !p || p.s !== 3;
@@ -87,10 +102,10 @@ function draw() {
   const heard = byId.get(playing);
   if (heard) { const [x, y] = at(heard); g.beginPath(); g.arc(x, y, r + 9, 0, 7); g.strokeStyle = fill[0]; g.lineWidth = 2; g.stroke(); }
   drawMini(v);
-  const count = P.filter(shown).length;
-  $("#empty").style.display = count ? "none" : "grid";
-  $("#empty").textContent = count ? "" : !P.length ? "La carte est vide : clique sur « Rafraîchir »." : state.favOnly && !fav.size ? "Pas encore de favori : l'étoile à côté du nom d'un preset, ou la touche F." : "Aucun preset ne passe ces filtres.";
-  $("#count").textContent = count === P.length ? `${P.length.toLocaleString("fr")} presets` : `${count.toLocaleString("fr")} sur ${P.length.toLocaleString("fr")} presets`;
+  const visible = P.filter(shown).length;
+  $("#empty").style.display = visible ? "none" : "grid";
+  $("#empty").textContent = visible ? "" : !P.length ? say("emptyMap") : state.favOnly && !fav.size ? say("noFavourite") : say("noMatch");
+  $("#count").textContent = visible === P.length ? say("presets", P.length) : say("someOf", visible, P.length);
 }
 function drawMini(v) {
   mini.style.display = state.view.k > 1 ? "block" : "none";
@@ -106,7 +121,7 @@ function drawMini(v) {
 async function listen(id) {
   if (!byId.has(id)) return;
   playing = id; mark(); draw();
-  if (!await sidus.play(id)) flash(`Pas de rendu pour ${byId.get(id).n}.`);
+  if (!await sidus.play(id)) flash(say("noRender", byId.get(id).n));
 }
 function select(id, { play = true, remember = true } = {}) {
   if (!byId.has(id)) return;
@@ -122,7 +137,7 @@ function back() { const id = history.pop(); if (id) select(id, { remember: false
 async function toggleFavourite(id) {
   if (!byId.has(id)) return;
   const ids = await sidus.setFavourite(id, !fav.has(id));
-  if (!Array.isArray(ids)) { flash("Impossible d'enregistrer les favoris (voir data/logs/plugin.log)."); return; }
+  if (!Array.isArray(ids)) { flash(say("favouritesNotSaved")); return; }
   const kept = cursor; fav = new Set(ids); favButton(); panel(); cursor = kept; mark(); draw();
 }
 function favButton() { $("#favCount").textContent = fav.size; $("#favOnly").setAttribute("aria-pressed", state.favOnly); }
@@ -143,7 +158,7 @@ function draggable(el, which, onClick, onDouble) {
     if (!press || press.sent || !(e.buttons & 1) || !byId.has(id) || !takesDrop(byId.get(id)) || Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4) return;
     press.sent = true; el.classList.add("dragging");
     const r = await sidus.startDrag(id);
-    if (!r || !r.ok) { flash(`Glisser impossible : ${r ? r.reason : "pas de réponse"}`); el.classList.remove("dragging"); }
+    if (!r || !r.ok) { flash(say("dragFailed", r ? r.reason : say("noAnswer"))); el.classList.remove("dragging"); }
   });
   const end = clicked => e => { if (clicked && press && !press.sent && byId.has(idOf())) onClick(e); press = null; el.classList.remove("dragging"); };
   el.addEventListener("pointerup", end(true));
@@ -164,7 +179,7 @@ function item(id, onClick, onDouble) {
 }
 
 function star(p) {
-  const b = button(fav.has(p.i) ? "★" : "☆", e => { e.stopPropagation(); toggleFavourite(p.i); }, fav.has(p.i) ? "Retirer des favoris (F)" : "Ajouter aux favoris (F)");
+  const b = button(fav.has(p.i) ? "★" : "☆", e => { e.stopPropagation(); toggleFavourite(p.i); }, `${say(fav.has(p.i) ? "removeFavourite" : "addFavourite")} (F)`);
   b.className = `icon star${fav.has(p.i) ? " on" : ""}`; b.setAttribute("aria-pressed", fav.has(p.i));
   b.addEventListener("pointerdown", e => e.stopPropagation());  // not a drag of the card
   return b;
@@ -175,36 +190,36 @@ function panel() {
   card.oncontextmenu = null;
   if (!p) {
     card.className = "empty";
-    card.replaceChildren(line("Clique sur un point pour écouter un preset. Les sons proches sur la carte se ressemblent."));
+    card.replaceChildren(line(say("pickPoint")));
     $("#nearBox").hidden = true;
   } else {
     const title = document.createElement("div"), name = document.createElement("h2");
     card.className = takesDrop(p) ? "grab" : "";
-    card.title = takesDrop(p) ? `Glisse la fiche sur ${host(p)} pour charger le preset. Clic droit : plus d'options.` : "Clic droit : plus d'options.";
+    card.title = takesDrop(p) ? say("cardDragTitle", host(p)) : say("cardTitle");
     name.textContent = p.n; name.className = playing === p.i ? "playing" : "";
     title.className = "title"; title.append(name, star(p));
     card.replaceChildren(title, line(describe(p) + (p.au ? ` · ${p.au}` : "")));
-    if (p.w) card.append(line(`À vérifier : ${p.w}`, "meta warn"));
+    if (p.w) card.append(line(say("toCheck", p.w), "meta warn"));
     const hint = document.createElement("div"); hint.className = "hint";
-    if (takesDrop(p)) hint.append(`Glisse la fiche sur ${host(p)} pour charger le preset.`);
+    if (takesDrop(p)) hint.append(say("dropHint", host(p)));
     else {
-      const copy = button("Copier le nom", e => { e.stopPropagation(); copyName(p); }, "Pour le retrouver dans les presets de Vital");
+      const copy = button(say("copyName"), e => { e.stopPropagation(); copyName(p); }, say("copyNameTitle"));
       copy.addEventListener("pointerdown", e => e.stopPropagation());
-      hint.append(copy, "puis colle-le dans la recherche de Vital.");
+      hint.append(copy, say("pasteHint"));
     }
     card.append(hint);
     if (!card.dataset.ready) { draggable(card, () => state.sel, () => listen(state.sel)); card.dataset.ready = "1"; }
     card.oncontextmenu = e => openMenu(e, p.i);
     $("#nearBox").hidden = false;
     const near = nearOf(p), filtered = P.some(q => !shown(q));
-    $("#nearTitle").textContent = filtered ? "Sons proches, avec les filtres" : "Sons proches";
+    $("#nearTitle").textContent = say(filtered ? "nearFiltered" : "near");
     $("#near").replaceChildren(...near.map((i, n) => item(i, () => { cursor = n; mark(); listen(i); }, () => select(i))));
-    if (!near.length) $("#near").append(line("Aucun de ses 20 plus proches voisins ne passe les filtres."));
+    if (!near.length) $("#near").append(line(say("nearNone")));
   }
   const searching = $("#query").value.trim() !== "";
   $("#foundBox").hidden = !searching;
   if (searching) {
-    $("#foundTitle").textContent = !found.length ? "Aucun preset trouvé" : found.length > MAX_FOUND ? `${found.length} résultats, les ${MAX_FOUND} premiers` : `${found.length} résultat${found.length > 1 ? "s" : ""}`;
+    $("#foundTitle").textContent = !found.length ? say("foundNone") : found.length > MAX_FOUND ? say("foundMany", found.length, MAX_FOUND) : say("found", found.length);
     $("#found").replaceChildren(...found.slice(0, MAX_FOUND).map((i, n) => item(i, () => { cursor = n; select(i); })));
   }
   mark();
@@ -227,7 +242,7 @@ function chips() {
     const b = document.createElement("button"), dotEl = document.createElement("i"), k = state.colors.indexOf(c);
     b.className = "chip"; if (k >= 0) dotEl.style.background = `var(--s${k + 1})`;
     b.append(dotEl, KINDS[c]);  // the counts are in the type menu
-    b.setAttribute("aria-pressed", k >= 0); b.title = `${counts[c]} presets. Clic : colorer ce type sur la carte (3 au plus)`;
+    b.setAttribute("aria-pressed", k >= 0); b.title = say("chipTitle", counts[c]);
     b.onclick = () => { const i = state.colors.indexOf(c); if (i >= 0) state.colors[i] = null; else { const free = state.colors.indexOf(null); state.colors[free < 0 ? 2 : free] = c; } chips(); draw(); save(); };
     return b;
   }));
@@ -236,15 +251,15 @@ function filters() {
   const synths = {}; for (const p of P) synths[p.s] = (synths[p.s] || 0) + 1;
   const here = [2, 1, 3].filter(s => synths[s]);  // only the synths on the map
   $("#synth").hidden = here.length < 2;  // one synth: nothing to choose
-  $("#synth").replaceChildren(...[[0, "Tous"], ...here.map(s => [s, SYNTHS[s]])].map(([s, label]) => {
-    const b = button(label, () => { state.synth = s; filters(); refilter(); }, s ? `${synths[s]} presets` : `${P.length} presets`);
+  $("#synth").replaceChildren(...[[0, say("all")], ...here.map(s => [s, SYNTHS[s]])].map(([s, label]) => {
+    const b = button(label, () => { state.synth = s; filters(); refilter(); }, say("presets", s ? synths[s] : P.length));
     b.setAttribute("aria-pressed", state.synth === s); return b;
   }));
   const kinds = {}; for (const p of P) kinds[p.c] = (kinds[p.c] || 0) + 1;
-  $("#kind").replaceChildren(...[["*", "Tous les types"], ...Object.keys(KINDS).filter(c => kinds[c]).map(c => [c, `${KINDS[c]} (${kinds[c]})`])]
+  $("#kind").replaceChildren(...[["*", say("allKinds")], ...Object.keys(KINDS).filter(c => kinds[c]).map(c => [c, `${KINDS[c]} (${num(kinds[c])})`])]
     .map(([value, label]) => Object.assign(document.createElement("option"), { value, textContent: label, selected: value === (state.kind ?? "*") })));
   const packs = {}; for (const p of P) packs[p.p] = (packs[p.p] || 0) + 1;
-  const options = [["", `Tous les packs (${Object.keys(packs).length})`], ...Object.entries(packs).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, n]) => [name, `${name || "sans pack"} (${n})`])];
+  const options = [["", say("allPacks", Object.keys(packs).length)], ...Object.entries(packs).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, n]) => [name, `${name || say("noPack")} (${num(n)})`])];
   $("#pack").replaceChildren(...options.map(([value, label]) => Object.assign(document.createElement("option"), { value, textContent: label, selected: value === state.pack })));
   favButton();
 }
@@ -253,7 +268,7 @@ $("#pack").onchange = e => { state.pack = e.target.value; refilter(); };
 $("#kind").onchange = e => { state.kind = e.target.value === "*" ? null : e.target.value; refilter(); };
 $("#favOnly").onclick = () => { state.favOnly = !state.favOnly; favButton(); refilter(); };
 $("#query").oninput = () => { found = search($("#query").value); cursor = -1; panel(); draw(); };
-function showVolume(db) { $("#volumeText").textContent = `${Number(db) > 0 ? "+" : ""}${Number(db).toFixed(1).replace(".", ",")} dB`; }
+function showVolume(db) { $("#volumeText").textContent = `${Number(db) > 0 ? "+" : ""}${num(db, 1)} dB`; }
 $("#volume").oninput = e => { showVolume(e.target.value); sidus.setVolume(Number(e.target.value)); };
 
 // ---------------------------------------------------------------- the map's mouse
@@ -326,7 +341,7 @@ function restore(text) {
 function flash(text, ms = 3500) { const f = $("#flash"); f.textContent = text; f.style.display = "block"; clearTimeout(flash.timer); flash.timer = setTimeout(() => f.style.display = "none", ms); }
 async function copyName(p) {
   const name = await sidus.copyName(p.i);
-  flash(name ? `« ${name} » copié. Dans Vital, clique sur le nom du preset en haut, puis colle-le (⌘V) dans la recherche.` : "Copie impossible", 8000);
+  flash(name ? say("copied", name) : say("copyFailed"), 8000);
 }
 
 // ---------------------------------------------------------------- menus: right click on a preset, and ⋯
@@ -361,16 +376,16 @@ function openMenu(e, id) {
   e.preventDefault(); e.stopPropagation();
   const p = byId.get(id); if (!p) return;
   menu(e.clientX, e.clientY, [
-    ["Afficher dans le Finder", () => sidus.reveal(id)],
-    ["Copier le nom", () => copyName(p)],
+    [say("reveal"), () => sidus.reveal(id)],
+    [say("copyName"), () => copyName(p)],
     null,
-    [fav.has(id) ? "Retirer des favoris" : "Ajouter aux favoris", () => toggleFavourite(id)],
+    [say(fav.has(id) ? "removeFavourite" : "addFavourite"), () => toggleFavourite(id)],
   ]);
 }
 let refreshing = false;  // a refresh is running: the map cannot be reorganised meanwhile
 $("#more").onclick = () => {
   const b = $("#more").getBoundingClientRect();
-  menu(b.right - 220, b.bottom + 4, [["Réorganiser la carte…", reorganise, refreshing], null, ["Aide et raccourcis", help]]);
+  menu(b.right - 220, b.bottom + 4, [[say("reorganiseMenu"), reorganise, refreshing], null, [say("helpMenu"), help]]);
 };
 
 function sheet(title, ...content) {
@@ -385,32 +400,15 @@ const paragraph = text => Object.assign(document.createElement("p"), { textConte
 const actions = (...buttons) => { const row = document.createElement("div"); row.className = "row"; row.append(...buttons); return row; };
 
 function reorganise() {
-  const go = button("Réorganiser", () => { closeSheet(); startRefresh(true, true); });
+  const go = button(say("reorganise"), () => { closeSheet(); startRefresh(true, true); });
   go.className = "primary";
-  sheet("Réorganiser la carte",
-    paragraph("Les nouveaux presets se placent près des sons qui leur ressemblent, sans bouger les autres. Après de nombreux ajouts, la carte peut être réorganisée."),
-    paragraph("Toute la carte est alors recalculée en partant des positions actuelles : la plupart des points bougent à peine, les mal placés trouvent leur vraie place. Environ 10 s, plus le rendu des presets nouveaux."),
-    actions(button("Annuler", closeSheet), go));
+  sheet(say("reorganiseTitle"), paragraph(say("reorganiseWhy")), paragraph(say("reorganiseWhat")), actions(button(say("cancel"), closeSheet), go));
 }
 
-const HELP = [
-  ["Clic sur un point", "écouter le preset et voir les sons proches"],
-  ["Glisser la fiche", "charger le preset dans Serum"],
-  ["Clic droit", "Finder, copier le nom, favori"],
-  ["Maj + survol", "écouter au passage"],
-  ["Molette, glisser", "zoomer, se déplacer"],
-  ["↑ ↓", "parcourir la liste en écoutant"],
-  ["Entrée ou →", "passer au preset entendu"],
-  ["←", "revenir au précédent"],
-  ["Espace", "arrêter ou réécouter"],
-  ["F", "favori"],
-  ["/", "chercher ; Échap pour effacer"],
-];
 function help() {
   const list = document.createElement("dl");
-  for (const [keys, what] of HELP) list.append(Object.assign(document.createElement("dt"), { textContent: keys }), Object.assign(document.createElement("dd"), { textContent: what }));
-  sheet("Aide", list, paragraph("Vital ne prend pas les presets glissés : copie le nom, puis colle-le dans la recherche des presets de Vital."),
-    actions(button("Fermer", closeSheet)));
+  for (const [keys, what] of say("helpRows")) list.append(Object.assign(document.createElement("dt"), { textContent: keys }), Object.assign(document.createElement("dd"), { textContent: what }));
+  sheet(say("help"), list, paragraph(say("helpVital")), actions(button(say("close"), closeSheet)));
 }
 
 // ---------------------------------------------------------------- start
@@ -432,6 +430,7 @@ async function loadMap() {
     return false;
   }
   P = map.points; byId = new Map(); synthCount = new Set(P.map(p => p.s)).size;
+  if (map.format >= 2) for (const p of P) if (p.w) p.w = reasonOf(p.w);  // format 1 said them in French
   for (const p of P) { byId.set(p.i, p); p.haystack = plain([p.n, p.p, p.au, KINDS[p.c], ONE[p.c], SYNTHS[p.s], ...p.t].join(" ")); }
   const xs = P.map(p => p.x), ys = P.map(p => p.y), [a, b, c, d] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   box = P.length ? { x: (a + b) / 2, y: (c + d) / 2, w: b - a || 1, h: d - c || 1 } : { x: .5, y: .5, w: 1, h: 1 };
@@ -448,11 +447,9 @@ async function reloadMap(reorganised) {
 }
 
 // ---------------------------------------------------------------- refresh: sidus.refresh, run by the plug-in
-const STEPS = { index: "Recherche des presets nouveaux ou modifiés…", render: "Rendu", analyze: "Analyse des sons…", map: "Mise à jour de la carte…" };
 let seenFinished, renderClock = null, later = false;  // later: the user put off a long refresh
-const plural = (n, one, many) => `${n.toLocaleString("fr")} ${n > 1 ? many : one}`;
 const minutes = s => s < 90 ? `${Math.max(1, Math.round(s / 10) * 10)} s` : `${Math.round(s / 60)} min`;
-const when = iso => iso ? new Date(iso).toLocaleString("fr", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+const when = iso => iso ? new Date(iso).toLocaleString(LANG, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 
 const firstMap = s => !s.reorganise && s.on_map > 0 && (s.added || []).length === s.on_map;  // every preset is new
 
@@ -466,35 +463,35 @@ function showRefresh(s) {
   show($("#refreshYes"), asking); show($("#refreshLater"), asking);
   refreshing = !!s.running;
   if (s.running) {
-    const step = STEPS[s.step] || "Préparation…";
+    const step = say("steps")[s.step] || say("preparing");
     if (s.step === "render" && s.total) {
       bar.max = s.total; bar.value = s.done || 0;
       if (!renderClock || renderClock.total !== s.total) renderClock = { start: Date.now(), done: s.done || 0, total: s.total };
       const rate = (Date.now() - renderClock.start) / 1000 / Math.max(1, (s.done || 0) - renderClock.done);
-      const left = (s.done || 0) > renderClock.done ? `, encore ${minutes(rate * (s.total - s.done))}` : "";
-      text.textContent = `${s.reorganise ? "Réorganisation : " : ""}${step} ${s.done || 0} sur ${plural(s.total, "preset", "presets")}${left}`;
+      const left = (s.done || 0) > renderClock.done ? say("left", minutes(rate * (s.total - s.done))) : "";
+      text.textContent = `${s.reorganise ? say("reorganising") : ""}${step} ${say("progress", s.done || 0, s.total)}${left}`;
     } else {
       bar.removeAttribute("value");  // moving without a measure
-      text.textContent = (s.reorganise ? "Réorganisation : " : "") + step;
+      text.textContent = (s.reorganise ? say("reorganising") : "") + step;
     }
     return;
   }
   renderClock = null;
   if (state_ === "confirm") {
-    text.textContent = later ? "" : `${plural(s.to_render, "preset", "presets")} à rendre, environ ${minutes(s.estimate_s)}. Lancer maintenant ?`;
+    text.textContent = later ? "" : say("confirm", s.to_render, minutes(s.estimate_s));
   } else if (state_ === "done") {
     const news = (s.added || []).length, gone = s.found ? s.found.missing : 0, failed = s.rendered ? s.rendered.failed : 0;
     // Said only when there is something to say: the map's size is already in its corner.
-    const parts = s.reorganise ? ["Carte réorganisée"] : news && !firstMap(s) ? [`${plural(news, "nouveau preset", "nouveaux presets")} sur la carte`] : [];
-    if (gone) parts.push(`${plural(gone, "retiré", "retirés")} (fichier disparu)`);
-    if (failed) parts.push(`${plural(failed, "en échec", "en échec")} au rendu`);
+    const parts = s.reorganise ? [say("reorganised")] : news && !firstMap(s) ? [say("newOnMap", news)] : [];
+    if (gone) parts.push(say("gone", gone));
+    if (failed) parts.push(say("failedRender", failed));
     text.textContent = parts.join(", ");
-    $("#refreshGo").title = `Rafraîchir : ajoute à la carte les presets nouveaux ou modifiés. Dernier rafraîchissement : ${when(s.finished)}`;
+    $("#refreshGo").title = say("lastRefresh", when(s.finished));
   } else if (state_ === "failed") {
-    text.textContent = "Le rafraîchissement a échoué."; text.className = "bad";
-    text.title = `${s.message || ""}\nDétails : data/logs/refresh.log`;
+    text.textContent = say("refreshFailed"); text.className = "bad";
+    text.title = `${s.message || ""}\n${say("details")}`;
   } else if (state_ === "stopped" || state_ === "interrupted") {
-    text.textContent = state_ === "stopped" ? "Rafraîchissement arrêté : relance-le pour reprendre." : "Rafraîchissement interrompu : relance-le pour reprendre.";
+    text.textContent = say(state_ === "stopped" ? "refreshStopped" : "refreshInterrupted");
   } else {
     text.textContent = "";
   }
@@ -502,7 +499,7 @@ function showRefresh(s) {
   added = new Set(news);
   if (!news.length && state.newOnly) { state.newOnly = false; refilter(); }
   show($("#newOnly"), news.length > 0);
-  $("#newOnly").textContent = `Nouveaux (${news.length})`; $("#newOnly").setAttribute("aria-pressed", state.newOnly);
+  $("#newOnly").textContent = say("newOnly", news.length); $("#newOnly").setAttribute("aria-pressed", state.newOnly);
 }
 
 async function pollRefresh() {
@@ -512,7 +509,7 @@ async function pollRefresh() {
   if (seenFinished === undefined) seenFinished = finished || "";  // what the window opened with
   if (finished && finished !== seenFinished) {
     showRefresh(s); await reloadMap(s.reorganise);
-    if ((s.added || []).length && !s.reorganise) flash(`${plural(s.added.length, "nouveau preset", "nouveaux presets")} : bouton « Nouveaux » pour ne voir qu'eux.`);
+    if ((s.added || []).length && !s.reorganise) flash(say("newFlash", s.added.length));
   }
   if (finished) seenFinished = finished;
   showRefresh(s);
@@ -520,7 +517,7 @@ async function pollRefresh() {
 
 async function startRefresh(reorganise, confirmed) {
   const r = await sidus.refresh(reorganise, confirmed);
-  if (!r || !r.ok) flash(r && /already/.test(r.reason) ? "Un rafraîchissement est déjà en cours." : `Impossible de lancer le rafraîchissement : ${r ? r.reason : "pas de réponse"}`);
+  if (!r || !r.ok) flash(r && /already/.test(r.reason) ? say("alreadyRunning") : say("cannotRefresh", r ? r.reason : say("noAnswer")));
   later = false;
   pollRefresh();
 }
@@ -532,12 +529,9 @@ $("#newOnly").onclick = () => { state.newOnly = !state.newOnly; $("#newOnly").se
 
 // ---------------------------------------------------------------- first launch: no map yet
 const STARTING_MS = 30000;  // a first launch that has not shown up by then has failed to start
-const WELCOME_STEPS = [
-  ["python", "Installation de Python et des bibliothèques"], ["model", "Téléchargement du modèle d'écoute (780 Mo)"],
-  ["index", "Recherche des presets"], ["render", "Écoute des presets"], ["analyze", "Comparaison des sons"], ["map", "Dessin de la carte"],
-];
-const gb = bytes => `${(bytes / 1e9).toLocaleString("fr", { maximumFractionDigits: 1 })} Go`;
-const mb = bytes => `${Math.round(bytes / 1e6).toLocaleString("fr")} Mo`;
+const WELCOME_STEPS = ["python", "model", "index", "render", "analyze", "map"];
+const gb = bytes => say("gb", (bytes / 1e9).toLocaleString(LANG, { maximumFractionDigits: 1 }));
+const mb = bytes => say("mb", num(Math.round(bytes / 1e6)));
 
 function check(id, cls, text, detail = "", action = null) {
   const li = $(id), mark = document.createElement("span"), label = document.createElement("span");
@@ -554,38 +548,35 @@ function welcome(found) {
     // started and taken the lock, a few seconds later: until then the button stays off, or three
     // impatient clicks start three jobs (2026-12-12).
     let starting = 0;
-    const steps = WELCOME_STEPS.filter(([step]) => installed || (step !== "python" && step !== "model"));
+    const steps = WELCOME_STEPS.filter(step => installed || (step !== "python" && step !== "model")).map(step => [step, say("welcomeSteps")[step]]);
     $("#welcome").hidden = false;
-    $("#welcomeIntro").textContent = installed
-      ? "La première fois, Sidus installe ce qu'il lui faut (environ 1,1 Go à télécharger), puis écoute toute ta bibliothèque. Tu peux continuer à travailler, ou même fermer cette fenêtre : le travail continue, et rien n'est perdu si tu l'arrêtes."
-      : "Édition de développement : la carte se construit avec le .venv et le config.toml du projet.";
+    $("#welcomeIntro").textContent = say(installed ? "introInstalled" : "introDev");
 
     function showChecks() {
       // One synth is enough: Serum 2 with its presets, or Vital with its own.
       const serum = !!(setup.serum2 || !installed) && setup.presetCount > 0, vital = !!setup.vitalPresets && setup.vitalCount > 0;
-      const count = (serum ? setup.presetCount + setup.serum1Count : 0) + (vital ? setup.vitalCount : 0), space = setup.freeBytes >= setup.neededBytes;
+      const total = (serum ? setup.presetCount + setup.serum1Count : 0) + (vital ? setup.vitalCount : 0), space = setup.freeBytes >= setup.neededBytes;
       const none = !serum && !vital;
-      check("#checkSerum2", setup.serum2 ? "ok" : none ? "no" : "maybe", setup.serum2 ? "Serum 2 est installé" : "Serum 2 n'est pas installé",
-            setup.serum2 || (none ? "Attendu dans /Library/Audio/Plug-Ins/VST3/Serum2.vst3" : "Facultatif : la carte montrera Vital."));
+      check("#checkSerum2", setup.serum2 ? "ok" : none ? "no" : "maybe", say(setup.serum2 ? "serum2Found" : "serum2Missing"),
+            setup.serum2 || say(none ? "serum2Expected" : "optionalVital"));
       $("#checkPresets").hidden = $("#checkSerum1").hidden = !setup.serum2 && installed;
       check("#checkPresets", setup.presetCount ? "ok" : vital ? "maybe" : "no",
-            setup.presetCount ? `${plural(setup.presetCount, "preset Serum 2", "presets Serum 2")}` : setup.presets ? "Aucun preset dans ce dossier" : "Dossier des presets introuvable",
-            setup.presets || "Choisis le dossier où sont tes presets Serum 2.",
-            installed ? button("Changer…", async () => {
+            setup.presetCount ? say("serum2Presets", setup.presetCount) : say(setup.presets ? "noPresetHere" : "noPresetFolder"),
+            setup.presets || say("choosePresets"),
+            installed ? button(say("change"), async () => {
               const path = await sidus.chooseFolder(setup.presets || "");
               if (path) { chosen = path; setup = await sidus.setupStatus(path); showChecks(); }
-            }, "Choisir un autre dossier de presets") : null);
+            }, say("changeTitle")) : null);
       check("#checkSerum1", setup.serum1 ? "ok" : "maybe",
-            setup.serum1 ? `Serum 1 est installé : ${plural(setup.serum1Count, "preset", "presets")} de Serum 1 en plus` : "Serum 1 n'est pas installé (facultatif)",
-            setup.serum1 ? setup.serum1Presets : "Les vieux presets .fxp de ta bibliothèque seront laissés de côté.");
+            setup.serum1 ? say("serum1Found", setup.serum1Count) : say("serum1Missing"),
+            setup.serum1 ? setup.serum1Presets : say("serum1Left"));
       check("#checkVital", vital ? "ok" : none ? "no" : "maybe",
-            vital ? `Vital est installé : ${plural(setup.vitalCount, "preset Vital", "presets Vital")}`
-              : setup.vital ? "Vital est installé, mais pas ses presets" : "Vital n'est pas installé",
-            setup.vitalPresets || (setup.vital ? "Attendus dans ~/Music/Vital, ou là où Vital les range." : none ? "Gratuit sur vital.audio." : "Facultatif : la carte montrera Serum."));
-      check("#checkSpace", space ? "ok" : "no", `${gb(setup.freeBytes)} libres sur le disque`, `${gb(setup.neededBytes)} nécessaires, dans ${setup.home}`);
+            vital ? say("vitalFound", setup.vitalCount) : say(setup.vital ? "vitalNoPresets" : "vitalMissing"),
+            setup.vitalPresets || say(setup.vital ? "vitalExpected" : none ? "vitalFree" : "optionalSerum"));
+      check("#checkSpace", space ? "ok" : "no", say("free", gb(setup.freeBytes)), say("needed", gb(setup.neededBytes), setup.home));
       const ready = !none && space;
       $("#welcomeGo").disabled = !ready;
-      return { ready, count, none };
+      return { ready, total, none };
     }
 
     function showSteps(s) {
@@ -598,14 +589,14 @@ function welcome(found) {
         return li;
       }));
       const bar = $("#welcomeBar");
-      if (s.step === "python" && s.total) { bar.max = s.total; bar.value = s.done || 0; return `${s.done || 0} bibliothèques sur ${s.total}`; }
-      if (s.step === "model" && s.total) { bar.max = s.total; bar.value = s.done || 0; return `${mb(s.done || 0)} sur ${mb(s.total)}`; }
+      if (s.step === "python" && s.total) { bar.max = s.total; bar.value = s.done || 0; return say("libraries", s.done || 0, s.total); }
+      if (s.step === "model" && s.total) { bar.max = s.total; bar.value = s.done || 0; return say("bytesOf", mb(s.done || 0), mb(s.total)); }
       if (s.step === "render" && s.total) {
         bar.max = s.total; bar.value = s.done || 0;
         if (!clock || clock.total !== s.total) clock = { start: Date.now(), done: s.done || 0, total: s.total };
         const rate = (Date.now() - clock.start) / 1000 / Math.max(1, (s.done || 0) - clock.done);
-        const left = (s.done || 0) > clock.done + 3 ? `, encore ${minutes(rate * (s.total - s.done))} environ` : "";
-        return `${s.done || 0} sur ${plural(s.total, "preset", "presets")}${left}`;
+        const left = (s.done || 0) > clock.done + 3 ? say("leftAbout", minutes(rate * (s.total - s.done))) : "";
+        return say("progress", s.done || 0, s.total) + left;
       }
       bar.removeAttribute("value");
       return "";
@@ -628,7 +619,7 @@ function welcome(found) {
       const ended = s.finished && Date.parse(s.finished) >= starting - 2000;  // this start already failed or stopped
       if (starting && Date.now() - starting < STARTING_MS && !ended) {
         $("#welcomeGo").disabled = true;
-        text.textContent = "Démarrage…";
+        text.textContent = say("starting");
         return;
       }
       starting = 0;
@@ -637,18 +628,17 @@ function welcome(found) {
         setup = await sidus.setupStatus(chosen);
         if (setup.ready) { $("#welcome").hidden = true; clearInterval(timer); resolve(); return; }
       }
-      const { count, none } = showChecks();
+      const { total, none } = showChecks();
       if (s.state === "stopped" || interrupted) {
-        text.textContent = `${s.state === "stopped" ? "Arrêté" : "Interrompu"}. Ce qui est fait est gardé : reprends quand tu veux.`;
-        $("#welcomeGo").textContent = "Reprendre";
+        text.textContent = say("kept", say(s.state === "stopped" ? "stopped" : "interrupted"));
+        $("#welcomeGo").textContent = say("resume");
       } else if (s.state === "failed") {
         text.className = "bad";
-        text.textContent = `Un problème est survenu : ${s.message || "erreur inconnue"}. Le détail est dans ${setup.home}/data/logs/refresh.log.`;
-        $("#welcomeGo").textContent = "Réessayer";
+        text.textContent = say("problem", s.message || say("unknownError"), setup.home);
+        $("#welcomeGo").textContent = say("retry");
       } else {
-        text.textContent = none ? "Installe Serum 2 ou Vital, puis rouvre cette fenêtre : Sidus a besoin de l'un des deux."
-          : count ? `Écouter ${plural(count, "preset", "presets")} prend environ ${minutes(count * 0.35 + 60)} sur un Mac récent${installed ? ", plus le téléchargement" : ""}.` : "";
-        $("#welcomeGo").textContent = "Construire la carte";
+        text.textContent = none ? say("needSynth") : total ? say("estimate", total, minutes(total * 0.35 + 60), installed) : "";
+        $("#welcomeGo").textContent = say("build");
       }
     }
 
@@ -656,7 +646,7 @@ function welcome(found) {
       $("#welcomeGo").disabled = true;
       const r = await sidus.setup(chosen || setup.presets);
       if (r && r.ok) starting = Date.now();
-      if (!r || !r.ok) { $("#welcomeText").className = "bad"; $("#welcomeText").textContent = `Impossible de commencer : ${r ? r.reason : "pas de réponse"}`; $("#welcomeGo").disabled = false; return; }
+      if (!r || !r.ok) { $("#welcomeText").className = "bad"; $("#welcomeText").textContent = say("cannotStart", r ? r.reason : say("noAnswer")); $("#welcomeGo").disabled = false; return; }
       follow();
     };
     $("#welcomeStop").onclick = async () => { await sidus.stopRefresh(); follow(); };
@@ -667,6 +657,7 @@ function welcome(found) {
 }
 
 async function start() {
+  speak(await sidus.language());
   const found = await sidus.setupStatus();
   if (found && !found.ready) await welcome(found);
   pollRefresh();

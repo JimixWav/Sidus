@@ -3,6 +3,7 @@
 #include <BinaryData.h>
 
 #include "Edition.h"
+#include "Language.h"
 #include "Log.h"
 #include "NativeDrag.h"
 
@@ -41,8 +42,11 @@ int presetArgument (const juce::Array<juce::var>& args)
 } // namespace
 
 SidusEditor::SidusEditor (SidusProcessor& p)
-    : AudioProcessorEditor (p), owner (p), web (options())
+    : AudioProcessorEditor (p), owner (p),
+      language (Language::pick (juce::PluginHostType().isFruityLoops(), Language::flSettings(), juce::SystemStats::getDisplayLanguage())),
+      web (options())
 {
+    sidus::log ("language " + language + " (host " + juce::PluginHostType().getHostDescription() + ", Mac " + juce::SystemStats::getDisplayLanguage() + ")");
     addAndMakeVisible (web);
     setResizable (true, true);
     setResizeLimits (640, 440, 2400, 1600);
@@ -217,6 +221,10 @@ juce::WebBrowserComponent::Options SidusEditor::options()
                                   : "refresh not started: " + reason);
             done (object ({ { "ok", reason.isEmpty() }, { "reason", reason } }));
         })
+        .withNativeFunction ("language", [this] (Args, Done done)
+        {
+            done (language);
+        })
         .withNativeFunction ("setupStatus", [this] (Args args, Done done)
         {
             const auto chosen = args.isEmpty() ? juce::String() : args[0].toString();
@@ -226,7 +234,7 @@ juce::WebBrowserComponent::Options SidusEditor::options()
         {
             const auto from = args.isEmpty() || ! juce::File::isAbsolutePath (args[0].toString()) ? juce::File ("/Library/Audio/Presets")
                                                                                                  : juce::File (args[0].toString());
-            chooser = std::make_unique<juce::FileChooser> ("Dossier des presets Serum 2", from);
+            chooser = std::make_unique<juce::FileChooser> (language == "fr" ? "Dossier des presets Serum 2" : "Serum 2 preset folder", from);
             chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                                   [done] (const juce::FileChooser& c) { done (c.getResult() == juce::File() ? juce::String() : c.getResult().getFullPathName()); });
         })
