@@ -19,10 +19,10 @@ English instructions: README.md, next to this file.
 
 ## Installer
 
-1. Double-clique sur `Sidus-0.2.0.pkg`.
+1. Double-clique sur `Sidus-0.2.1.pkg`.
 2. macOS refuse peut-être de l'ouvrir (« Apple ne peut pas vérifier… ») : Sidus est gratuit et n'a pas de
    compte développeur Apple, qui est payant. Clique sur **OK**, puis ouvre **Réglages Système** →
-   **Confidentialité et sécurité**. Tout en bas, en face de « Sidus-0.2.0.pkg a été bloqué », clique sur
+   **Confidentialité et sécurité**. Tout en bas, en face de « Sidus-0.2.1.pkg a été bloqué », clique sur
    **Ouvrir quand même**, puis confirme avec ton mot de passe.
 3. Suis l'installateur. Il pose le plugin dans `/Library/Audio/Plug-Ins/` (VST3 et Audio Unit).
 

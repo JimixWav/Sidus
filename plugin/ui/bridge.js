@@ -30,9 +30,11 @@ const sidus = (() => {
   let fake = { state: "done", running: false, added: [], finished: "2026-12-12T00:00:00", on_map: 0 };
   function pretend(reorganise, confirmed) {
     if (!confirmed && !reorganise) { fake = { state: "confirm", running: false, to_render: 1900, estimate_s: 700 }; return; }
-    const steps = [["index", 0], ...Array.from({ length: 21 }, (_, i) => ["render", i]), ["analyze", 0], ["map", 0]];
-    fake = { state: "running", running: true, started: new Date().toISOString(), reorganise, step: "index" };
-    steps.forEach(([step, done], i) => setTimeout(() => { if (fake.running) Object.assign(fake, { step, done, total: 20 }); }, 250 * i));
+    // `?update`: the first refresh after an update of Sidus, which installs its libraries again first.
+    const update = new URLSearchParams(location.search).has("update") ? Array.from({ length: 15 }, (_, i) => ["python", i * 4, 56]) : [];
+    const steps = [...update, ["index", 0, 0], ...Array.from({ length: 21 }, (_, i) => ["render", i, 20]), ["analyze", 0, 0], ["map", 0, 0]];
+    fake = { state: "running", running: true, started: new Date().toISOString(), reorganise, step: update.length ? "python" : "index" };
+    steps.forEach(([step, done, total], i) => setTimeout(() => { if (fake.running) Object.assign(fake, { step, done, total }); }, 250 * i));
     // `?nothing`: a refresh that finds nothing new.
     const nothing = new URLSearchParams(location.search).has("nothing");
     setTimeout(() => { if (fake.running) fake = { state: "done", running: false, reorganise, added: reorganise || nothing ? [] : [1, 2, 3], found: nothing ? { new: 0, updated: 0, missing: 0 } : { new: 3, updated: 0, missing: 1 }, rendered: { ok: 3, flagged: 0, failed: 0 }, finished: new Date().toISOString() }; }, 250 * steps.length);

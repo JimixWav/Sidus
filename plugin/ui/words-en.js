@@ -71,7 +71,10 @@
   helpVital: "Vital takes no dropped preset: copy the name, then paste it into the search of Vital's presets.",
 
   // refresh
-  steps: { index: "Looking for new or changed presets…", render: "Rendering", analyze: "Analysing the sounds…", map: "Updating the map…" },
+  steps: { python: "Updating Sidus…", model: "Downloading the listening model…", index: "Looking for new or changed presets…", render: "Rendering",
+           analyze: "Analysing the sounds…", map: "Updating the map…" },
+  updateProgress: (done, total) => `Updating Sidus: ${num(done)} of ${count(total, "library", "libraries")}`,
+  modelProgress: (done, total) => `Downloading the listening model: ${done} of ${total}`,
   preparing: "Preparing…", reorganising: "Reorganising: ",
   progress: (done, total) => `${num(done)} of ${count(total, "preset", "presets")}`,
   left: time => `, ${time} left`,

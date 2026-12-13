@@ -136,41 +136,66 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def what_to_install(mark: str | None, lock: str, wheel: str, version: str) -> str:
+    """"nothing", "package" (an update of Sidus with the same libraries: the sidus package
+    alone) or "all", from the mark the last install left: `<lock hash> <wheel hash> <sys.version>`."""
+    parts = mark.split(" ", 2) if mark else []
+    if len(parts) != 3 or (parts[0], parts[2]) != (lock, version):
+        return "all"
+    return "nothing" if parts[1] == wheel else "package"
+
+
 def install_python(install: Path, home: Path, status: Status, log) -> None:
     """A virtual environment in the Sidus home, from the installer's Python, with the exact
-    libraries of the lock file (pip refuses any file whose hash differs) and the sidus package."""
+    libraries of the lock file (pip refuses any file whose hash differs) and the sidus package.
+    An update of Sidus whose libraries did not change only replaces the sidus package: the whole
+    environment took a minute behind a bare « Préparation… » (2026-12-13, NOTES.md)."""
     venv, lockfile, wheel = home / VENV, install / "requirements.lock", install / "sidus.whl"
-    wanted = f"{_sha256(lockfile)} {_sha256(wheel)} {sys.version}"
+    lock_hash, wheel_hash = _sha256(lockfile), _sha256(wheel)
+    wanted = f"{lock_hash} {wheel_hash} {sys.version}"
     mark = venv / DONE_MARK
-    if mark.exists() and mark.read_text() == wanted and ready(venv):
+    plan = what_to_install(mark.read_text() if mark.exists() else None, lock_hash, wheel_hash, sys.version)
+    if plan != "all" and not ready(venv):
+        plan = "all"
+    if plan == "nothing":
         log("python: already installed")
         return
-    count = sum(1 for line in lockfile.read_text().splitlines() if re.match(r"[A-Za-z0-9]", line))
-    status.update(step="python", done=0, total=count)
-    log(f"python: environment in {venv}, {count} libraries")
-    mark.unlink(missing_ok=True)
-    subprocess.run([sys.executable, "-m", "venv", "--clear", str(venv)], check=True, env=_own_env())
     python = str(venv / "bin" / "python")
     pip = [python, "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--no-deps"]
-    process = subprocess.Popen(pip + ["--require-hashes", "--only-binary", ":all:", "-r", str(lockfile)],
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=_own_env())
-    done = 0
-    for line in process.stdout:
-        print(line.rstrip(), flush=True)
-        if line.startswith("Collecting "):
-            done += 1
-            status.update(often=True, done=min(done, count))
-    if process.wait() != 0:
-        raise RuntimeError(f"could not install the Python libraries (pip exit {process.returncode})")
-    # pip only takes a wheel under its full name, which the installer drops to keep one path.
-    with tempfile.TemporaryDirectory() as folder:
-        named = Path(folder) / wheel_name(wheel)
-        shutil.copyfile(wheel, named)
-        if subprocess.run(pip + [str(named)], env=_own_env()).returncode != 0:
-            raise RuntimeError("could not install the sidus package")
+    mark.unlink(missing_ok=True)  # written again only once all is in place
+    if plan == "package":
+        status.update(step="python", done=0, total=0)
+        log("python: same libraries, the sidus package only")
+        _install_sidus(pip, wheel)
+    else:
+        count = sum(1 for line in lockfile.read_text().splitlines() if re.match(r"[A-Za-z0-9]", line))
+        status.update(step="python", done=0, total=count)
+        log(f"python: environment in {venv}, {count} libraries")
+        subprocess.run([sys.executable, "-m", "venv", "--clear", str(venv)], check=True, env=_own_env())
+        process = subprocess.Popen(pip + ["--require-hashes", "--only-binary", ":all:", "-r", str(lockfile)],
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=_own_env())
+        done = 0
+        for line in process.stdout:
+            print(line.rstrip(), flush=True)
+            if line.startswith("Collecting "):
+                done += 1
+                status.update(often=True, done=min(done, count))
+        if process.wait() != 0:
+            raise RuntimeError(f"could not install the Python libraries (pip exit {process.returncode})")
+        _install_sidus(pip, wheel)
     if not ready(venv):
         raise RuntimeError("the Python environment is incomplete")
     mark.write_text(wanted)
+
+
+def _install_sidus(pip: list[str], wheel: Path) -> None:
+    # pip only takes a wheel under its full name, which the installer drops to keep one path.
+    # Forced: a rebuilt wheel may keep its version number.
+    with tempfile.TemporaryDirectory() as folder:
+        named = Path(folder) / wheel_name(wheel)
+        shutil.copyfile(wheel, named)
+        if subprocess.run(pip + ["--force-reinstall", str(named)], env=_own_env()).returncode != 0:
+            raise RuntimeError("could not install the sidus package")
 
 
 def _own_env() -> dict[str, str]:
@@ -183,7 +208,6 @@ def ready(venv: Path) -> bool:
     """The new environment finds the map chain by itself (no numpy loaded: it stays quick)."""
     check = "import importlib.util, sys; sys.exit(importlib.util.find_spec('sidus.refresh') is None)"
     return subprocess.run([str(venv / "bin" / "python"), "-c", check], env=_own_env(), capture_output=True).returncode == 0
-    status.update(done=count)
 
 
 def wheel_name(wheel: Path) -> str:

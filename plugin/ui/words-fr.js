@@ -71,7 +71,10 @@
   ],
   helpVital: "Vital ne prend pas les presets glissés : copie le nom, puis colle-le dans la recherche des presets de Vital.",
 
-  steps: { index: "Recherche des presets nouveaux ou modifiés…", render: "Rendu", analyze: "Analyse des sons…", map: "Mise à jour de la carte…" },
+  steps: { python: "Mise à jour de Sidus…", model: "Téléchargement du modèle d'écoute…", index: "Recherche des presets nouveaux ou modifiés…", render: "Rendu",
+           analyze: "Analyse des sons…", map: "Mise à jour de la carte…" },
+  updateProgress: (done, total) => `Mise à jour de Sidus : ${num(done)} bibliothèques sur ${num(total)}`,
+  modelProgress: (done, total) => `Téléchargement du modèle d'écoute : ${done} sur ${total}`,
   preparing: "Préparation…", reorganising: "Réorganisation : ",
   progress: (done, total) => `${num(done)} sur ${count(total, "preset", "presets")}`,
   left: time => `, encore ${time}`,

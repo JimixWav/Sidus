@@ -774,3 +774,18 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
   de vider l'environnement, donc le prochain lancement le refait. Pendant ce temps, la barre de la carte ne dit que
   « Préparation… » (les étapes `python` et `model` n'ont de texte que sur l'accueil). La carte reste au format 1
   (raisons « à vérifier » en français) jusqu'à un rafraîchissement mené au bout.
+
+### 0.2.1 : une mise à jour ne refait plus tout l'environnement Python (2026-12-13)
+- Cause, vue dans l'essai de la 0.2.0 : la marque de l'environnement (`sidus-installed.txt` : empreinte de
+  `requirements.lock`, empreinte de `sidus.whl`, `sys.version`) change avec chaque version de Sidus, et tout
+  changement refaisait l'environnement (`venv --clear`, 56 bibliothèques).
+- Correction : bibliothèques et Python identiques, seule l'empreinte de `sidus.whl` change → seul le paquet sidus
+  est réinstallé (`pip install --no-deps --force-reinstall`, forcé car un paquet reconstruit peut garder son
+  numéro). La marque est effacée avant et réécrite seulement quand tout est en place. La barre de la carte dit
+  « Mise à jour de Sidus : 12 bibliothèques sur 56 » (ou « Mise à jour de Sidus… ») au lieu de « Préparation… ».
+- Essai avec les vrais paquets, dans une maison de test : premier lancement de la 0.2.0 sur `data/sample/serum2`
+  (315 s, 12 points), puis « Rafraîchir » avec la 0.2.1 : 4 s en tout, journal « python: same libraries, the sidus
+  package only », « Successfully installed sidus-0.2.1 », carte à jour. Fichiers d'essai inchangés.
+- `dist/Sidus-0.2.1.pkg` : 33 Mo, sha256 `c2a53669…564098ff40`, bibliothèques identiques à la 0.2.0.
+- Sur ce Mac, l'environnement vidé par le ⟳ arrêté de la 0.2.0 sera refait une fois en entier (sa marque est
+  effacée), avec la nouvelle barre ; les mises à jour suivantes iront vite.

@@ -269,3 +269,64 @@ def test_pip_never_sees_the_installers_copy_of_sidus(monkeypatch):
     monkeypatch.setenv("SIDUS_HOME", "/somewhere")
     env = setup._own_env()
     assert "PYTHONPATH" not in env and env["SIDUS_HOME"] == "/somewhere"
+
+
+def test_what_an_update_installs():
+    old = "LOCK WHEEL 3.12.16 (main, Dec  1 2026) [Clang 20]"
+    assert setup.what_to_install(old, "LOCK", "WHEEL", "3.12.16 (main, Dec  1 2026) [Clang 20]") == "nothing"
+    assert setup.what_to_install(old, "LOCK", "NEW", "3.12.16 (main, Dec  1 2026) [Clang 20]") == "package"
+    assert setup.what_to_install(old, "OTHER", "NEW", "3.12.16 (main, Dec  1 2026) [Clang 20]") == "all"
+    assert setup.what_to_install(old, "LOCK", "WHEEL", "3.13.1") == "all", "another Python: everything again"
+    assert setup.what_to_install(None, "LOCK", "WHEEL", "3.12") == "all"
+    assert setup.what_to_install("", "LOCK", "WHEEL", "3.12") == "all"
+
+
+def _wheel(path, version):
+    import zipfile
+
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("sidus/__init__.py", f"# {version}")
+        archive.writestr(f"sidus-{version}.dist-info/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+
+
+@pytest.mark.parametrize("libraries_changed", [False, True])
+def test_an_update_replaces_the_sidus_package_alone_when_the_libraries_stay(tmp_path, monkeypatch, libraries_changed):
+    install, home = tmp_path / "install", tmp_path / "home"
+    install.mkdir()
+    (install / "requirements.lock").write_text("numpy==2.5.5 --hash=sha256:aa\n")
+    _wheel(install / "sidus.whl", "0.2.0")
+    venv = home / setup.VENV
+    venv.mkdir(parents=True)
+    lock_hash = setup._sha256(install / "requirements.lock")
+    (venv / setup.DONE_MARK).write_text(f"{'old' if libraries_changed else lock_hash} {setup._sha256(install / 'sidus.whl')} {sys.version}")
+    _wheel(install / "sidus.whl", "0.2.1")  # the update
+
+    calls = []
+
+    class Done:
+        returncode = 0
+
+    class Pip:
+        stdout = iter(["Collecting numpy==2.5.5\n"])
+        returncode = 0
+
+        def __init__(self, command, **_):
+            calls.append(("libraries", command))
+
+        def wait(self):
+            return 0
+
+    def run(command, **_):
+        calls.append(("venv" if "venv" in command else "sidus", command))
+        return Done()
+
+    monkeypatch.setattr(setup.subprocess, "run", run)
+    monkeypatch.setattr(setup.subprocess, "Popen", Pip)
+    monkeypatch.setattr(setup, "ready", lambda venv: True)
+    status = progress.Status(tmp_path / "status.json")
+    setup.install_python(install, home, status, lambda text: None)
+
+    kinds = [kind for kind, _ in calls]
+    assert kinds == (["venv", "libraries", "sidus"] if libraries_changed else ["sidus"])
+    assert calls[-1][1][-2:] == ["--force-reinstall", calls[-1][1][-1]] and calls[-1][1][-1].endswith("sidus-0.2.1-py3-none-any.whl")
+    assert (venv / setup.DONE_MARK).read_text() == f"{lock_hash} {setup._sha256(install / 'sidus.whl')} {sys.version}"

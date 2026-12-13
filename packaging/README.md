@@ -19,10 +19,10 @@ language).
 
 ## Install
 
-1. Double-click `Sidus-0.2.0.pkg`.
+1. Double-click `Sidus-0.2.1.pkg`.
 2. macOS may refuse to open it ("Apple could not verify…"): Sidus is free and has no Apple developer account,
    which costs money. Click **OK**, then open **System Settings** → **Privacy & Security**. At the bottom,
-   next to "Sidus-0.2.0.pkg was blocked", click **Open Anyway**, then confirm with your password.
+   next to "Sidus-0.2.1.pkg was blocked", click **Open Anyway**, then confirm with your password.
 3. Follow the installer. It puts the plug-in in `/Library/Audio/Plug-Ins/` (VST3 and Audio Unit).
 
 ## First launch

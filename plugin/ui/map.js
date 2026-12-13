@@ -470,6 +470,9 @@ function showRefresh(s) {
       const rate = (Date.now() - renderClock.start) / 1000 / Math.max(1, (s.done || 0) - renderClock.done);
       const left = (s.done || 0) > renderClock.done ? say("left", minutes(rate * (s.total - s.done))) : "";
       text.textContent = `${s.reorganise ? say("reorganising") : ""}${step} ${say("progress", s.done || 0, s.total)}${left}`;
+    } else if ((s.step === "python" || s.step === "model") && s.total) {  // after an update of Sidus
+      bar.max = s.total; bar.value = s.done || 0;
+      text.textContent = s.step === "python" ? say("updateProgress", s.done || 0, s.total) : say("modelProgress", mb(s.done || 0), mb(s.total));
     } else {
       bar.removeAttribute("value");  // moving without a measure
       text.textContent = (s.reorganise ? say("reorganising") : "") + step;
