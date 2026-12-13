@@ -253,6 +253,38 @@ des dossiers de presets (`sandbox-exec` n'existe que sur macOS). Plan détaillé
 
 ---
 
+## Phase 8 — Prêt pour plus de testeurs (0.2.0)
+Demandée le 2026-12-13 : « il ne faut pas que ça bug si l'utilisateur n'a que Vital ou Serum », « s'adapter à la
+langue utilisée dans FL Studio, ou au minimum être en anglais », « une interface plus épurée et moderne ».
+
+8a. Un seul synthé suffit : Serum 2 seul, Vital seul, ou les deux.
+    - L'accueil montre Serum 2, Serum 1 (facultatif) et Vital ; « Construire la carte » s'active dès qu'un synthé
+      a des presets, et dit clairement quoi installer s'il n'y en a aucun.
+    - `sidus.setup` accepte un premier lancement sans Serum 2 ; un synthé absent garde des réglages vides
+      (aujourd'hui, un chemin vide passe pour présent : `Path("")` existe).
+    - « Rafraîchir » regarde à nouveau quels synthés sont là : un synthé installé après coup rejoint la carte
+      (Vital pour une installation 0.1.x aussi), les presets d'un synthé désinstallé la quittent.
+    - Essais avec le vrai `.pkg`, dans des maisons de test : Serum 2 seul, Vital seul, les deux, aucun.
+8b. Interface épurée. Enlevés : le bouton « Stop » du haut (Espace arrête toujours), le bouton « Écouter » (un clic
+    écoute), la ligne brillance, attaque, durée, et les remarques du même genre dans les listes de voisins
+    (« en commun : attaque… »). « Afficher dans le Finder » et « Copier le nom » passent dans un menu au clic
+    droit sur un preset (fiche, listes, point de la carte). Favori : l'étoile seule, à côté du nom. Le reste :
+    moins de cadres et de texte, l'aide derrière un bouton « ? », « Réorganiser la carte » dans un menu.
+    Maquette dans l'aperçu du navigateur, validée sur captures avant de construire le plugin.
+8c. Langue : anglais par défaut, français si FL est en français. Le plugin lit la langue de FL dans ses
+    réglages, sans rien y changer (`~/Library/Preferences/Image-Line/reg.xml`, clé « Program language », `fr`
+    ici ; FL propose de, en, es, fr, ja, ko, vi, zh). Hors de FL : la langue du Mac. Tous les textes de la page
+    dans un fichier par langue ; la carte transmet des codes (types, raisons « à vérifier ») au lieu de phrases
+    en français. LISEZMOI aussi en anglais.
+8d. `dist/Sidus-0.2.0.pkg`, essayé ici dans les quatre cas de 8a, puis par l'utilisateur dans FL, en français
+    et en anglais.
+
+**Terminée quand :** un premier lancement réussit avec Serum 2 seul, avec Vital seul et avec les deux (vrai
+`.pkg`, maisons de test) et explique quoi faire sans aucun des deux ; le plugin parle anglais quand FL est en
+anglais et français quand il est en français ; l'utilisateur valide la nouvelle interface dans FL.
+
+---
+
 ## État
 - Phase 0 : terminée le 2026-12-11 (go). DawDreamer + VST3, environ 0,7 s par preset.
 - Phase 1 : terminée le 2026-12-11. 2 113 presets en base, 5 fichiers écartés, 71 presets sans type.
