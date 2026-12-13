@@ -63,3 +63,12 @@ def test_a_file_in_two_packs_is_a_neighbour_once(lib):
     assert "BA - B" not in [names[i] for i in points["BA - A"]["nn"]]
     copies = [names[i] for i in points["BA - C"]["nn"] if names[i] in ("BA - A", "BA - B")]
     assert len(copies) == 1
+
+
+def test_only_the_synths_asked_for(lib):
+    lib.run()
+    everything = mapdata.build(lib.db)
+    assert len(everything["points"]) == 8
+    serum = mapdata.build(lib.db, {"serum2"})
+    assert len(serum["points"]) == len(everything["points"])  # this library has Serum only
+    assert mapdata.build(lib.db, {"vital"})["points"] == []

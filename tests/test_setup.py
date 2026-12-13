@@ -89,6 +89,43 @@ def test_vital_found_by_the_plugin_joins_the_settings(tmp_path, monkeypatch):
     assert tomllib.loads(setup.settings_text(install, args))["vital"] == {"vst3": "", "presets": ""}
 
 
+def _found(**synths):
+    """The options of sidus.setup as the plug-in passes them: every synth, empty when absent."""
+    values = {o: "" for o in setup.SYNTH_OPTIONS} | {"presets": None} | synths
+    return argparse.Namespace(**values)
+
+
+def test_vital_alone_is_enough(tmp_path):
+    install = _install_dir(tmp_path)
+    settings = tomllib.loads(setup.settings_text(install, _found(vital_vst3="/V/Vital.vst3", vital_presets="/Sons/Vital")))
+    assert settings["vital"] == {"vst3": "/V/Vital.vst3", "presets": "/Sons/Vital"}
+    assert settings["serum2"]["vst3"] == "" and settings["serum2"]["presets"] == ""
+
+
+def test_neither_synth_is_no_map(tmp_path):
+    install = _install_dir(tmp_path)
+    with pytest.raises(setup.NoSynth):
+        setup.settings_text(install, _found())
+    with pytest.raises(setup.NoSynth):  # Serum 2 without a preset folder is no better
+        setup.settings_text(install, _found(serum2_vst3="/S/Serum2.vst3"))
+
+
+def test_each_refresh_follows_the_synths_and_keeps_the_chosen_folder(tmp_path):
+    install = _install_dir(tmp_path)
+    first = setup.settings_text(install, _found(serum2_vst3="/S/Serum2.vst3", presets="/Sons/Serum 2"))
+    assert tomllib.loads(first)["vital"]["vst3"] == ""
+    # Vital installed later (or a 0.1.x install): it joins; the Serum 2 folder the user chose stays.
+    later = tomllib.loads(setup.settings_text(install, _found(serum2_vst3="/S/Serum2.vst3", vital_vst3="/V/Vital.vst3",
+                                                                vital_presets="/Sons/Vital"), first))
+    assert (later["serum2"]["vst3"], later["serum2"]["presets"]) == ("/S/Serum2.vst3", "/Sons/Serum 2")
+    assert later["vital"] == {"vst3": "/V/Vital.vst3", "presets": "/Sons/Vital"}
+    # Serum 2 removed: no path, but its folder is kept for when it comes back.
+    gone = tomllib.loads(setup.settings_text(install, _found(vital_vst3="/V/Vital.vst3", vital_presets="/Sons/Vital"), first))
+    assert (gone["serum2"]["vst3"], gone["serum2"]["presets"]) == ("", "/Sons/Serum 2")
+    # Nothing said (by hand): the saved settings stay.
+    assert setup.settings_text(install, argparse.Namespace(presets=None, **{o: None for o in setup.SYNTH_OPTIONS}), first) == first
+
+
 def test_without_sidus_home_the_project_is_home(monkeypatch):
     monkeypatch.delenv("SIDUS_HOME", raising=False)
     assert config.home() == ROOT
@@ -182,14 +219,20 @@ def _run_setup(tmp_path: Path, *args: str) -> subprocess.CompletedProcess:
 
 def test_a_later_refresh_needs_the_first_launch_first(tmp_path):
     result = _run_setup(tmp_path)
-    assert result.returncode != 0 and "first launch needs --presets" in result.stderr
+    assert result.returncode != 0 and "first launch needs the synths found" in result.stderr
+
+
+def test_a_first_launch_with_no_synth_writes_nothing(tmp_path):
+    result = _run_setup(tmp_path, "--serum2-vst3", "", "--vital-vst3", "", "--vital-presets", "")
+    assert result.returncode != 0 and "neither Serum 2 nor Vital" in result.stderr and "Traceback" not in result.stderr
+    assert not (tmp_path / "home").exists()
 
 
 def test_busy_while_a_refresh_holds_the_lock(tmp_path):
     lock_path = tmp_path / "home/data/plugin/refresh.lock"
     held = progress.lock(lock_path)
     assert held is not None
-    result = _run_setup(tmp_path, "--presets", str(tmp_path))
+    result = _run_setup(tmp_path, "--serum2-vst3", str(tmp_path / "Serum2.vst3"), "--presets", str(tmp_path))
     assert result.returncode == 3, result.stderr
     held.close()
 
@@ -198,7 +241,7 @@ def test_a_second_first_launch_writes_nothing(tmp_path):
     """Two clicks in a row: the second setup leaves before touching the settings of the first."""
     lock_path = tmp_path / "home/data/plugin/refresh.lock"
     held = progress.lock(lock_path)
-    result = _run_setup(tmp_path, "--presets", str(tmp_path))
+    result = _run_setup(tmp_path, "--serum2-vst3", str(tmp_path / "Serum2.vst3"), "--presets", str(tmp_path))
     assert result.returncode == 3 and "Traceback" not in result.stderr, result.stderr
     assert sorted(p.name for p in (tmp_path / "home").rglob("*") if p.is_file()) == ["refresh.lock"]
     held.close()

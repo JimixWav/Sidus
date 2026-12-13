@@ -154,20 +154,36 @@ juce::var Setup::describe (const juce::File& chosen) const
     return juce::var (result);
 }
 
+juce::StringArray Setup::synthOptions() const
+{
+    const auto serum1 = firstExisting (where.serum1, false);
+    const auto serum1Presets = serum1 == juce::File() ? juce::File() : firstExisting (where.serum1Presets, true);
+    const auto vitalFolder = vitalPresets();
+    const auto both = [] (const juce::File& plugin, const juce::File& folder)
+    {
+        return folder == juce::File() ? juce::String() : pathOf (plugin);
+    };
+    return { "--serum2-vst3", pathOf (firstExisting (where.serum2, false)),
+             "--serum1-vst3", both (serum1, serum1Presets), "--serum1-presets", pathOf (serum1Presets),
+             "--vital-vst3", both (firstExisting (where.vital, false), vitalFolder), "--vital-presets", pathOf (vitalFolder) };
+}
+
+bool Setup::canBuild (const juce::File& presets) const
+{
+    const auto serum2 = firstExisting (where.serum2, false) != juce::File() && countPresets (presets, true) > 0;
+    return serum2 || countVitalPresets (vitalPresets()) > 0;
+}
+
 juce::StringArray Setup::options (const juce::File& presets) const
 {
     if (! Edition::installed)
         return { "--yes" };  // the project's own config.toml says where everything is
 
-    juce::StringArray result { "--presets", presets.getFullPathName(), "--serum2-vst3", pathOf (firstExisting (where.serum2, false)) };
-    const auto serum1 = firstExisting (where.serum1, false);
-    const auto serum1Presets = firstExisting (where.serum1Presets, true);
+    auto result = synthOptions();
 
-    if (serum1 != juce::File() && serum1Presets != juce::File())
-        result.addArray (juce::StringArray { "--serum1-vst3", serum1.getFullPathName(), "--serum1-presets", serum1Presets.getFullPathName() });
-
-    if (const auto vitalFolder = vitalPresets(); vitalFolder != juce::File())
-        result.addArray (juce::StringArray { "--vital-vst3", firstExisting (where.vital, false).getFullPathName(), "--vital-presets", vitalFolder.getFullPathName() });
+    // An empty Serum 2 folder would stop the map: Vital alone then.
+    if (firstExisting (where.serum2, false) != juce::File() && countPresets (presets, true) > 0)
+        result.addArray (juce::StringArray { "--presets", presets.getFullPathName() });
 
     result.add ("--yes");  // the user asked for the whole map, however long it takes
     return result;

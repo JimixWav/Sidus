@@ -34,9 +34,10 @@ def map_path() -> Path:
     return config.data_dir() / "plugin" / "map.json"
 
 
-def build(db: sqlite3.Connection) -> dict:
+def build(db: sqlite3.Connection, plugins: set[str] | None = None) -> dict:
     """Every preset that has a place on the map, with all its stored neighbours (by id, closest first):
-    the page shows the first ten that pass its filters.
+    the page shows the first ten that pass its filters. With `plugins`, only the presets of these
+    synths: those of a synth that left the Mac leave the map, and the neighbour lists.
 
     A file can be in two packs at once (71 Vital presets on this Mac): both copies stay on the
     map, but a list of neighbours names each sound once, and never the preset's own copy."""
@@ -47,6 +48,8 @@ def build(db: sqlite3.Connection) -> dict:
         " JOIN preset_types t ON t.preset_id = p.id"
         " WHERE s.x IS NOT NULL AND p.status = 'indexed' ORDER BY p.id"
     ).fetchall()
+    if plugins is not None:
+        rows = [r for r in rows if r["plugin"] in plugins]
     placed = {r["id"] for r in rows}
     near: dict[int, list[int]] = {i: [] for i in placed}
     sound = {r["id"]: r["sha1"] or f"#{r['id']}" for r in rows}  # same file, same sound

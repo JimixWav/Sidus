@@ -17,7 +17,8 @@ def installed() -> list[Adapter]:
     Serum 2's adapter also covers the Serum 1 presets."""
     found: list[Adapter] = []
     serum2 = config.load()["serum2"]
-    if Path(serum2["vst3"]).exists():
+    # An empty path is no synth: Path("") is the current folder, which exists.
+    if serum2.get("vst3") and Path(serum2["vst3"]).exists() and serum2.get("presets") and Path(serum2["presets"]).expanduser().is_dir():
         found.append(Serum2Adapter())
     if vital.installed():
         found.append(vital.VitalAdapter())

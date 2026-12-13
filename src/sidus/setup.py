@@ -2,12 +2,16 @@
 
 Usage (by the plug-in):
     SIDUS_HOME=~/Library/Application\\ Support/Sidus PYTHONPATH=<install dir>/sidus.whl \\
-    <install dir>/runtime/bin/python3 -m sidus.setup --install-dir <install dir> [--presets FOLDER
-        [--serum2-vst3 PATH] [--serum1-vst3 PATH] [--serum1-presets FOLDER]
-        [--vital-vst3 PATH] [--vital-presets FOLDER]] [--reorganise] [--yes]
+    <install dir>/runtime/bin/python3 -m sidus.setup --install-dir <install dir>
+        --serum2-vst3 PATH --serum1-vst3 PATH --serum1-presets FOLDER --vital-vst3 PATH --vital-presets FOLDER
+        [--presets FOLDER] [--reorganise] [--yes]
 
-The plug-in's Refresh button runs it too, without --presets: it then only checks that the
-environment matches the installed version, and goes on with the refresh.
+The plug-in says which synths it found on this Mac, every time: an empty path is a synth that
+is not there. Serum 2, Vital or both: one is enough. --presets is the Serum 2 preset folder,
+on the first launch or when the user picks another one; otherwise the saved one stays. The
+Refresh button runs it too: it checks that the environment matches the installed version,
+brings the settings up to date with the synths found, and goes on with the refresh. Without
+any synth option (by hand), the saved settings stay as they are.
 
 Standard library only: it runs on the bare Python of the installer. The install dir
 (/Library/Application Support/Sidus) holds what the installer brought: that Python
@@ -87,16 +91,31 @@ def protected(folders: list[str], read_only: list[str]) -> list[str]:
     return read_only + [f for f in folders if f and not any(inside(f, r) for r in read_only)]
 
 
-def settings_text(install: Path, args: argparse.Namespace) -> str:
-    """The settings of a first launch, or of a change of preset folder: the installer's defaults
-    with this Mac's folders."""
+SYNTH_OPTIONS = ("serum2_vst3", "serum1_vst3", "serum1_presets", "vital_vst3", "vital_presets")
+
+
+class NoSynth(Exception):
+    """Neither Serum 2 with its presets nor Vital: nothing to put on a map."""
+
+
+def settings_text(install: Path, args: argparse.Namespace, saved: str | None = None) -> str:
+    """The installer's defaults with this Mac's synths. What the plug-in did not say comes from
+    the saved settings: the Serum 2 preset folder the user chose, mostly. A synth that is not
+    there gets empty paths; its preset folder is kept, for when it comes back."""
     template = (install / "config.default.toml").read_text(encoding="utf-8")
-    vital = bool(args.vital_vst3 and args.vital_presets)  # Vital is optional, and needs both
-    folders = [args.presets, args.serum1_presets] + [args.vital_presets] * vital
+    before = tomllib.loads(saved) if saved else {}
+    given = lambda option, section, key: getattr(args, option) if getattr(args, option, None) is not None else before.get(section, {}).get(key, "")
+    serum2, presets = given("serum2_vst3", "serum2", "vst3"), args.presets or before.get("serum2", {}).get("presets", "")
+    serum1, serum1_presets = given("serum1_vst3", "serum1", "vst3"), given("serum1_presets", "serum1", "presets")
+    vital_vst3, vital_presets = given("vital_vst3", "vital", "vst3"), given("vital_presets", "vital", "presets")
+    vital = bool(vital_vst3 and vital_presets)  # Vital needs both
+    if not (serum2 and presets) and not vital:
+        raise NoSynth("neither Serum 2 nor Vital: nothing to put on a map")
+    folders = [presets, serum1_presets] + [vital_presets] * vital
     read_only = protected(folders, tomllib.loads(template)["safety"]["read_only"])
-    values = {("serum2", "presets"): args.presets, ("serum2", "vst3"): args.serum2_vst3,
-              ("serum1", "presets"): args.serum1_presets or "", ("serum1", "vst3"): args.serum1_vst3 or "",
-              ("vital", "vst3"): args.vital_vst3 if vital else "", ("vital", "presets"): args.vital_presets if vital else "",
+    values = {("serum2", "presets"): presets, ("serum2", "vst3"): serum2,
+              ("serum1", "presets"): serum1_presets if serum1 else "", ("serum1", "vst3"): serum1,
+              ("vital", "vst3"): vital_vst3 if vital else "", ("vital", "presets"): vital_presets if vital else "",
               ("safety", "read_only"): read_only}
     return render_config(template, values)
 
@@ -229,11 +248,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="First launch of the installed plug-in.")
     parser.add_argument("--install-dir", type=Path, required=True)
     parser.add_argument("--presets", help="folder of the Serum 2 presets: first launch, or to change it")
-    parser.add_argument("--serum2-vst3", default="/Library/Audio/Plug-Ins/VST3/Serum2.vst3")
-    parser.add_argument("--serum1-vst3", default="")
-    parser.add_argument("--serum1-presets", default="")
-    parser.add_argument("--vital-vst3", default="", help="Vital.vst3, optional: its presets join the map")
-    parser.add_argument("--vital-presets", default="", help="Vital's data folder, where its presets are")
+    # The synths found by the plug-in; empty: not on this Mac. None: not said, the saved settings stay.
+    parser.add_argument("--serum2-vst3")
+    parser.add_argument("--serum1-vst3")
+    parser.add_argument("--serum1-presets")
+    parser.add_argument("--vital-vst3", help="Vital.vst3: its presets join the map")
+    parser.add_argument("--vital-presets", help="Vital's data folder, where its presets are")
     parser.add_argument("--background", action="store_true", help="started by the plug-in: own session, low priority")
     parser.add_argument("--reorganise", action="store_true", help="passed on to sidus.refresh")
     parser.add_argument("--yes", action="store_true", help="passed on to sidus.refresh")
@@ -245,17 +265,20 @@ def main() -> int:
     # that time the plug-in cannot tell that a setup is on its way: three clicks started three
     # first launches on 2026-12-12, two of which broke on the settings file. The settings say
     # where the lock is, the new ones on a first launch.
-    if args.presets:
-        text = settings_text(install, args)
-    elif (home / "config.toml").exists():
-        text = (home / "config.toml").read_text(encoding="utf-8")
-    else:
-        sys.exit("no settings yet: the first launch needs --presets")
+    saved_file = home / "config.toml"
+    saved = saved_file.read_text(encoding="utf-8") if saved_file.exists() else None
+    told = args.presets or any(getattr(args, o) is not None for o in SYNTH_OPTIONS)
+    if not told and saved is None:
+        sys.exit("no settings yet: the first launch needs the synths found (--serum2-vst3, --vital-vst3…)")
+    try:
+        text = settings_text(install, args, saved) if told else saved
+    except NoSynth as exc:
+        sys.exit(str(exc))
     held = lock(paths(home / tomllib.loads(text)["paths"]["data"])["lock"])
     if held is None:
         print("a refresh or a setup is already running", file=sys.stderr)
         return 3
-    if args.presets:
+    if text != saved:
         write_config(home, text)
     where = paths()
     if args.background:

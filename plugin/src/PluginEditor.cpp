@@ -208,7 +208,11 @@ juce::WebBrowserComponent::Options SidusEditor::options()
         {
             const auto reorganise = args.size() > 0 && (bool) args[0];
             const auto confirmed = args.size() > 1 && (bool) args[1];
-            const auto reason = owner.refresh.start (Refresh::options (reorganise, confirmed));
+            auto options = Refresh::options (reorganise, confirmed);
+
+            if (Edition::installed)
+                options.addArray (owner.setup.synthOptions());  // a synth installed or removed since is seen
+            const auto reason = owner.refresh.start (options);
             log (reason.isEmpty() ? juce::String ("refresh started") + (reorganise ? ", reorganise" : "") + (confirmed ? ", confirmed" : "")
                                   : "refresh not started: " + reason);
             done (object ({ { "ok", reason.isEmpty() }, { "reason", reason } }));
@@ -233,8 +237,8 @@ juce::WebBrowserComponent::Options SidusEditor::options()
             const auto presets = juce::File::isAbsolutePath (chosen) ? juce::File (chosen) : juce::File();
             juce::String reason;
 
-            if (Edition::installed && Setup::countPresets (presets, true) == 0)
-                reason = "no preset in " + chosen;
+            if (Edition::installed && ! owner.setup.canBuild (presets))
+                reason = "no synth with presets";
             else
                 reason = owner.refresh.start (owner.setup.options (presets));
 

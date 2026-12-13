@@ -117,7 +117,7 @@ def refresh(
     log(f"analysis: {analysed.embedded} heard, {len(analysed.placed)} placed, {analysed.removed} removed, {analysed.seconds:.0f} s")
 
     status.update(step="map")
-    data = mapdata.build(db)
+    data = mapdata.build(db, {a.name for a in adapters})
     mapdata.write(data, map_file)
     on_map = {p["i"] for p in data["points"]}
     status.update(state="done", step="", finished=now(), added=sorted(on_map - placed_before), on_map=len(on_map))

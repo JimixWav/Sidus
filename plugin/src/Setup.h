@@ -32,8 +32,16 @@ public:
         replaces the folder found or saved, when the user chose another one. */
     juce::var describe (const juce::File& presets = {}) const;
 
-    /** The options of sidus.setup for a first launch with this preset folder. */
+    /** The options of sidus.setup for a first launch with this Serum 2 preset folder. */
     juce::StringArray options (const juce::File& presets) const;
+
+    /** The synths found on this Mac, as sidus.setup takes them on every start, refreshes
+        included: every synth, with empty paths when it is not there. */
+    juce::StringArray synthOptions() const;
+
+    /** Whether a first launch has something to map: Serum 2 with presets in `presets`, or
+        Vital with presets. One synth is enough. */
+    bool canBuild (const juce::File& presets) const;
 
     /** The Serum 2 preset folder of config.toml, once a first launch has written it. */
     juce::File savedPresets() const;

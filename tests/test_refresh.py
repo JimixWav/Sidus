@@ -104,6 +104,25 @@ def test_a_deleted_preset_leaves_the_map(lib):
     assert status["found"]["missing"] == 1 and "PL - C" not in lib.on_map() and status["on_map"] == 5
 
 
+def test_a_synth_that_leaves_takes_its_presets_off_the_map(lib, tmp_path):
+    presets = tmp_path / "Vital" / "Pack" / "Presets"
+    presets.mkdir(parents=True)
+    vital = FakeVital(tmp_path / "Vital")
+    (presets / "Deep.vital").write_bytes(make_vital("Bass"))
+    vital.sounds["Deep"] = tone(112)
+    state, status = lib.run(synths=[lib.synth, vital])
+    assert state == "done" and "Deep" in lib.on_map() and status["on_map"] == 7
+    # Vital uninstalled: only Serum is found. Its preset leaves the map and every neighbour list.
+    state, status = lib.run(synths=[lib.synth])
+    points = json.loads(lib.map_file.read_text())["points"]
+    assert state == "done" and "Deep" not in lib.on_map() and status["on_map"] == 6
+    assert all(n in {p["i"] for p in points} for p in points for n in p["nn"])
+    # Back again: it comes back without being heard again.
+    vital.played.clear()
+    state, status = lib.run(synths=[lib.synth, vital])
+    assert "Deep" in lib.on_map() and vital.played == [] and status["on_map"] == 7
+
+
 def test_reorganising_starts_from_the_current_positions(lib, monkeypatch):
     lib.run()
     before, seen = lib.positions(), []

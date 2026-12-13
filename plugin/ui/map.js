@@ -482,9 +482,14 @@ function welcome(found) {
       : "Édition de développement : la carte se construit avec le .venv et le config.toml du projet.";
 
     function showChecks() {
-      const count = setup.presetCount + setup.serum1Count + (setup.vitalCount || 0), space = setup.freeBytes >= setup.neededBytes;
-      check("#checkSerum2", setup.serum2 ? "ok" : "no", setup.serum2 ? "Serum 2 est installé" : "Serum 2 est introuvable", setup.serum2 || "Attendu dans /Library/Audio/Plug-Ins/VST3/Serum2.vst3");
-      check("#checkPresets", setup.presetCount ? "ok" : "no",
+      // One synth is enough: Serum 2 with its presets, or Vital with its own.
+      const serum = !!(setup.serum2 || !installed) && setup.presetCount > 0, vital = !!setup.vitalPresets && setup.vitalCount > 0;
+      const count = (serum ? setup.presetCount + setup.serum1Count : 0) + (vital ? setup.vitalCount : 0), space = setup.freeBytes >= setup.neededBytes;
+      const none = !serum && !vital;
+      check("#checkSerum2", setup.serum2 ? "ok" : none ? "no" : "maybe", setup.serum2 ? "Serum 2 est installé" : "Serum 2 n'est pas installé",
+            setup.serum2 || (none ? "Attendu dans /Library/Audio/Plug-Ins/VST3/Serum2.vst3" : "Facultatif : la carte montrera Vital."));
+      $("#checkPresets").hidden = $("#checkSerum1").hidden = !setup.serum2 && installed;
+      check("#checkPresets", setup.presetCount ? "ok" : vital ? "maybe" : "no",
             setup.presetCount ? `${plural(setup.presetCount, "preset Serum 2", "presets Serum 2")}` : setup.presets ? "Aucun preset dans ce dossier" : "Dossier des presets introuvable",
             setup.presets || "Choisis le dossier où sont tes presets Serum 2.",
             installed ? button("Changer…", async () => {
@@ -494,14 +499,14 @@ function welcome(found) {
       check("#checkSerum1", setup.serum1 ? "ok" : "maybe",
             setup.serum1 ? `Serum 1 est installé : ${plural(setup.serum1Count, "preset", "presets")} de Serum 1 en plus` : "Serum 1 n'est pas installé (facultatif)",
             setup.serum1 ? setup.serum1Presets : "Les vieux presets .fxp de ta bibliothèque seront laissés de côté.");
-      check("#checkVital", setup.vitalPresets ? "ok" : "maybe",
-            setup.vitalPresets ? `Vital est installé : ${plural(setup.vitalCount, "preset Vital", "presets Vital")} en plus`
-              : setup.vital ? "Vital est installé, mais pas son dossier de presets" : "Vital n'est pas installé (facultatif)",
-            setup.vitalPresets || (setup.vital ? "Attendu dans ~/Music/Vital, ou là où Vital le range." : "La carte montrera seulement Serum."));
+      check("#checkVital", vital ? "ok" : none ? "no" : "maybe",
+            vital ? `Vital est installé : ${plural(setup.vitalCount, "preset Vital", "presets Vital")}`
+              : setup.vital ? "Vital est installé, mais pas ses presets" : "Vital n'est pas installé",
+            setup.vitalPresets || (setup.vital ? "Attendus dans ~/Music/Vital, ou là où Vital les range." : none ? "Gratuit sur vital.audio." : "Facultatif : la carte montrera Serum."));
       check("#checkSpace", space ? "ok" : "no", `${gb(setup.freeBytes)} libres sur le disque`, `${gb(setup.neededBytes)} nécessaires, dans ${setup.home}`);
-      const ready = (setup.serum2 || !installed) && setup.presetCount > 0 && space;
+      const ready = !none && space;
       $("#welcomeGo").disabled = !ready;
-      return { ready, count };
+      return { ready, count, none };
     }
 
     function showSteps(s) {
@@ -553,7 +558,7 @@ function welcome(found) {
         setup = await sidus.setupStatus(chosen);
         if (setup.ready) { $("#welcome").hidden = true; clearInterval(timer); resolve(); return; }
       }
-      const { count } = showChecks();
+      const { count, none } = showChecks();
       if (s.state === "stopped" || interrupted) {
         text.textContent = `${s.state === "stopped" ? "Arrêté" : "Interrompu"}. Ce qui est fait est gardé : reprends quand tu veux.`;
         $("#welcomeGo").textContent = "Reprendre";
@@ -562,7 +567,8 @@ function welcome(found) {
         text.textContent = `Un problème est survenu : ${s.message || "erreur inconnue"}. Le détail est dans ${setup.home}/data/logs/refresh.log.`;
         $("#welcomeGo").textContent = "Réessayer";
       } else {
-        text.textContent = count ? `Écouter ${plural(count, "preset", "presets")} prend environ ${minutes(count * 0.35 + 60)} sur un Mac récent${installed ? ", plus le téléchargement" : ""}.` : "";
+        text.textContent = none ? "Installe Serum 2 ou Vital, puis rouvre cette fenêtre : Sidus a besoin de l'un des deux."
+          : count ? `Écouter ${plural(count, "preset", "presets")} prend environ ${minutes(count * 0.35 + 60)} sur un Mac récent${installed ? ", plus le téléchargement" : ""}.` : "";
         $("#welcomeGo").textContent = "Construire la carte";
       }
     }

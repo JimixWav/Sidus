@@ -519,9 +519,34 @@ public:
            #if defined (SIDUS_DEV_HOME)
             expectEquals (options.joinIntoString (" "), juce::String ("--yes"));
            #else
-            expectEquals (options.joinIntoString ("|"), "--presets|" + presets.getFullPathName() + "|--serum2-vst3|" + serum2.getFullPathName()
-                                                         + "|--vital-vst3|" + vital.getFullPathName() + "|--vital-presets|" + vitalData.getFullPathName() + "|--yes");
+            expectEquals (options.joinIntoString ("|"), "--serum2-vst3|" + serum2.getFullPathName() + "|--serum1-vst3||--serum1-presets|"
+                                                         + "|--vital-vst3|" + vital.getFullPathName() + "|--vital-presets|" + vitalData.getFullPathName()
+                                                         + "|--presets|" + presets.getFullPathName() + "|--yes");
            #endif
+            expect (setup.canBuild (presets));
+            expect (setup.canBuild (dir.getChildFile ("missing")), "Vital alone is enough");
+        }
+
+        beginTest ("the synths found, on every start");
+        expectEquals (setup.synthOptions().joinIntoString ("|"), "--serum2-vst3|" + serum2.getFullPathName() + "|--serum1-vst3||--serum1-presets|"
+                                                                  + "|--vital-vst3|" + vital.getFullPathName() + "|--vital-presets|" + vitalData.getFullPathName());
+
+        beginTest ("Serum 2 alone, Vital alone, neither");
+        {
+            Setup::Places serumOnly = places, vitalOnly = places, neither = places;
+            serumOnly.vital.clear();
+            vitalOnly.serum2.clear();
+            neither.vital.clear();
+            neither.serum2.clear();
+            const Setup a (Paths { dir.getChildFile ("home") }, serumOnly), b (Paths { dir.getChildFile ("home") }, vitalOnly),
+                        c (Paths { dir.getChildFile ("home") }, neither);
+            expect (a.canBuild (presets) && ! a.canBuild (dir.getChildFile ("missing")));
+            expect (a.synthOptions().joinIntoString ("|").endsWith ("|--vital-vst3||--vital-presets|"));
+            expect (b.canBuild (presets) && b.synthOptions()[1].isEmpty());
+           #if ! defined (SIDUS_DEV_HOME)
+            expect (! b.options (presets).contains ("--presets"), "no Serum 2: no Serum 2 folder");
+           #endif
+            expect (! c.canBuild (presets));
         }
 
         beginTest ("no Vital, no Vital presets, even when its folder is there");
@@ -532,7 +557,7 @@ public:
             const Setup other (Paths { dir.getChildFile ("home") }, without);
             expectEquals (other.describe()["vitalPresets"].toString(), juce::String());
             expectEquals ((int) other.describe()["vitalCount"], 0);
-            expect (! other.options (presets).contains ("--vital-presets"));
+            expectEquals (other.synthOptions()[other.synthOptions().indexOf ("--vital-presets") + 1], juce::String());
         }
 
         dir.deleteRecursively();
