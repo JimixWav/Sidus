@@ -336,4 +336,7 @@ anglais et français quand il est en français ; l'utilisateur valide la nouvell
   le retire quand il part (NOTES.md). Essai de l'utilisateur dans FL le même soir : « Ça marche » ; `plugin.log`
   montre le français puis l'anglais selon la langue de FL. Point relevé : après une mise à jour, le premier ⟳ refait
   tout l'environnement Python et la barre ne dit que « Préparation… » : corrigé dans `dist/Sidus-0.2.1.pkg` (seul le paquet sidus
-  est réinstallé quand les bibliothèques ne changent pas, 4 s au lieu d'une minute ; la barre montre la mise à jour)
+  est réinstallé quand les bibliothèques ne changent pas, 4 s au lieu d'une minute ; la barre montre la mise à jour). Essai
+  de l'utilisateur dans FL le même soir : 0.2.1 installée, ⟳ réussi, carte de 2 360 presets au format 2. Guide des
+  testeurs écrit (document à part) ; AU 0.2.1 validée par `auval -strict`. Reste de 7a : un essai dans un autre
+  logiciel que FL et sur un autre Mac, par des testeurs

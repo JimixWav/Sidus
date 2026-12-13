@@ -789,3 +789,21 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
 - `dist/Sidus-0.2.1.pkg` : 33 Mo, sha256 `c2a53669…564098ff40`, bibliothèques identiques à la 0.2.0.
 - Sur ce Mac, l'environnement vidé par le ⟳ arrêté de la 0.2.0 sera refait une fois en entier (sa marque est
   effacée), avec la nouvelle barre ; les mises à jour suivantes iront vite.
+- Essai de l'utilisateur, le même soir : `.pkg` 0.2.1 installé, ⟳ dans FL. `refresh.log` : environnement refait en
+  entier une dernière fois (sa marque avait été effacée par le ⟳ arrêté de la 0.2.0), 21:33:30 → 21:34:17, puis
+  index sans nouveauté (2 115 Serum 2, 249 Vital) et carte de 2 360 presets au format 2 à 21:34:25. « tout s'est
+  bien passé ».
+
+### Autres logiciels que FL Studio : ce qui est vérifié, ce qui ne l'est pas (2026-12-13)
+- Vérifié : `auval -strict -v aumu Smap Sids` sur l'Audio Unit 0.2.1 installée → « AU VALIDATION SUCCEEDED »
+  (journal dans le dossier de travail de la session). Le VST3 a été chargé par un autre hôte que FL (DawDreamer,
+  phase 7a). Rien dans le plugin ne dépend de FL, sauf la langue (lue dans `reg.xml` seulement si l'hôte est FL ;
+  sinon langue du Mac).
+- Pas vérifié (aucun autre logiciel de musique sur ce Mac, `/Applications` ne contient que FL Studio 2026) :
+  Logic Pro, GarageBand, Ableton Live, Bitwig, Cubase, Studio One, Reaper.
+- Points à surveiller chez les testeurs : l'écoute passe par le flux audio de la piste (`processBlock`), donc un
+  hôte qui ne fait pas tourner une piste d'instrument au repos la rendra muette (Logic ne fait tourner en direct que
+  la piste sélectionnée, à confirmer) ; les touches tapées dans la page (Espace, lettres) peuvent être prises par
+  les raccourcis de l'hôte ; GarageBand pourrait héberger l'Audio Unit hors de son processus, à confirmer.
+- Guide des testeurs écrit le même jour (document de l'utilisateur, hors du dépôt) : installer, premier
+  lancement, gestes, liste d'essais à cocher, quoi envoyer.
