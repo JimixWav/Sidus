@@ -342,4 +342,6 @@ anglais et français quand il est en français ; l'utilisateur valide la nouvell
   logiciel que FL et sur un autre Mac, par des testeurs. Dépôt prêt à publier le même jour, à la demande de
   l'utilisateur (« prépare-moi un dépôt public sur Github ») : README avec Vital, captures, l'idée venue du Nebula
   picker de FL, Windows prévu et ouvert aux contributeurs ; modèles de tickets (compte rendu de test, problème) ;
-  CHANGELOG. Historique et `.pkg` relus : aucun nom, e-mail ni preset. Publication : sur feu vert de l'utilisateur
+  CHANGELOG. Historique et `.pkg` relus : aucun nom, e-mail ni preset. Publication : sur feu vert de l'utilisateur ;
+  donné le même soir (« Oui, publie ») : dépôt public https://github.com/JimixWav/Sidus, version v0.2.1 (étiquette sur
+  53f5534, `.pkg` retéléchargé depuis GitHub, même empreinte), ticket Windows #1 (« help wanted »)
