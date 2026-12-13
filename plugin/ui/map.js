@@ -11,27 +11,16 @@ const SYNTHS = { 2: "Serum 2", 1: "Serum 1", 3: "Vital" };  // "s" of each point
 const PAD = 18, HIT = 14, SHOWN = 10, MAX_ZOOM = 40, MAX_FOUND = 60;
 
 const state = { colors: ["bass", "pad", "perc"], synth: 0, kind: null, pack: "", favOnly: false, newOnly: false, sel: 0, view: { k: 1, cx: 0, cy: 0 } };
-let P = [], byId = new Map(), box = null, fav = new Set(), added = new Set();
+let P = [], synthCount = 0, byId = new Map(), box = null, fav = new Set(), added = new Set();
 let found = [], cursor = -1, history = [], playing = 0, hoverId = 0, drag = null;
 const canvas = $("#map"), g = canvas.getContext("2d"), mini = $("#mini"), tip = $("#tip");
 
 // ---------------------------------------------------------------- what is said of a sound
-const attack = p => p.a < .03 ? 0 : p.a < .15 ? 1 : 2, length = p => p.d < .6 ? 0 : p.d < 1.9 ? 1 : p.d < 2.6 ? 2 : 3;
-const ATTACKS = ["attaque immédiate", "attaque douce", "attaque lente"], LENGTHS = ["son bref", "son court", "son tenu", "longue traîne"];
-const seconds = s => s.toFixed(1).replace(".", ",") + " s";
 const kind = p => `${ONE[p.c]}${p.g ? " (deviné)" : ""}`;
-const describe = p => [kind(p), p.p || "sans pack", SYNTHS[p.s]].join(" · ");
+const describe = p => [SYNTHS[p.s], kind(p), p.p || "sans pack"].join(" · ");
 const host = p => p.s === 3 ? "Vital" : "Serum";  // the window that takes the preset
 // Vital takes no dropped file (tried in FL on 2026-12-12, NOTES.md): its presets are copied by name.
 const takesDrop = p => !p || p.s !== 3;
-const traits = p => `Brillance ${p.b} Hz, ${ATTACKS[attack(p)]}, ${LENGTHS[length(p)]} (${seconds(p.d)})`;
-function compare(p, q) {  // q seen from p
-  const octaves = Math.log2(q.b / p.b), same = [], other = [];
-  Math.abs(octaves) < .5 ? same.push("brillance") : other.push(octaves > 0 ? "plus brillant" : "plus sombre");
-  attack(p) === attack(q) ? same.push("attaque") : other.push(attack(q) > attack(p) ? "attaque plus lente" : "attaque plus vive");
-  length(p) === length(q) ? same.push("durée") : other.push(q.d > p.d ? "plus long" : "plus court");
-  return [same.length && `en commun : ${same.join(", ")}`, other.join(", ")].filter(Boolean).join(" ; ");
-}
 const plain = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 // ---------------------------------------------------------------- filters
@@ -100,7 +89,7 @@ function draw() {
   drawMini(v);
   const count = P.filter(shown).length;
   $("#empty").style.display = count ? "none" : "grid";
-  $("#empty").textContent = count ? "" : !P.length ? "La carte est vide : clique sur « Rafraîchir »." : state.favOnly && !fav.size ? "Pas encore de favori : touche F ou bouton ☆ Favori sur un preset." : "Aucun preset ne passe ces filtres.";
+  $("#empty").textContent = count ? "" : !P.length ? "La carte est vide : clique sur « Rafraîchir »." : state.favOnly && !fav.size ? "Pas encore de favori : l'étoile à côté du nom d'un preset, ou la touche F." : "Aucun preset ne passe ces filtres.";
   $("#count").textContent = count === P.length ? `${P.length.toLocaleString("fr")} presets` : `${count.toLocaleString("fr")} sur ${P.length.toLocaleString("fr")} presets`;
 }
 function drawMini(v) {
@@ -136,7 +125,7 @@ async function toggleFavourite(id) {
   if (!Array.isArray(ids)) { flash("Impossible d'enregistrer les favoris (voir data/logs/plugin.log)."); return; }
   const kept = cursor; fav = new Set(ids); favButton(); panel(); cursor = kept; mark(); draw();
 }
-function favButton() { $("#favOnly").textContent = `★ Favoris (${fav.size})`; $("#favOnly").setAttribute("aria-pressed", state.favOnly); }
+function favButton() { $("#favCount").textContent = fav.size; $("#favOnly").setAttribute("aria-pressed", state.favOnly); }
 
 // ---------------------------------------------------------------- the side panel
 function line(text, cls = "meta") { const s = document.createElement("span"); s.className = cls; s.textContent = text; return s; }
@@ -145,67 +134,78 @@ function button(text, onclick, title = "") { const b = document.createElement("b
 // Press and move: drag the preset file out (onto the synth's window). Press and release: `onClick`.
 // As on the step 4a page, which worked in FL: no pointer capture, so that WebKit leaves the
 // mouse to the native drag session.
-function draggable(el, id, onClick, onDouble) {
+function draggable(el, which, onClick, onDouble) {
   let press = null;
+  const idOf = () => typeof which === "function" ? which() : which;
   el.addEventListener("pointerdown", e => { if (e.button === 0) press = { x: e.clientX, y: e.clientY, sent: false }; });
   el.addEventListener("pointermove", async e => {
-    if (!press || press.sent || !(e.buttons & 1) || !takesDrop(byId.get(id)) || Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4) return;
+    const id = idOf();
+    if (!press || press.sent || !(e.buttons & 1) || !byId.has(id) || !takesDrop(byId.get(id)) || Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4) return;
     press.sent = true; el.classList.add("dragging");
     const r = await sidus.startDrag(id);
     if (!r || !r.ok) { flash(`Glisser impossible : ${r ? r.reason : "pas de réponse"}`); el.classList.remove("dragging"); }
   });
-  const end = clicked => e => { if (clicked && press && !press.sent) onClick(e); press = null; el.classList.remove("dragging"); };
+  const end = clicked => e => { if (clicked && press && !press.sent && byId.has(idOf())) onClick(e); press = null; el.classList.remove("dragging"); };
   el.addEventListener("pointerup", end(true));
   el.addEventListener("pointercancel", end(false));
   el.addEventListener("pointerleave", end(false));
   if (onDouble) el.addEventListener("dblclick", onDouble);
 }
 
-function item(id, note, onClick, onDouble) {
+function item(id, onClick, onDouble) {
   const p = byId.get(id), el = document.createElement("div");
-  el.className = "item"; el.dataset.id = id;
-  el.append(fav.has(id) ? line("★ ", "star") : "", p.n, line(describe(p)));
-  if (note) el.append(line(note));
-  if (p.w) el.append(line(`À vérifier : ${p.w}`, "meta warn"));
+  el.className = "item"; el.dataset.id = id; el.title = describe(p);
+  el.append(line(p.n, "name"));
+  if (fav.has(id)) el.append(line("★", "star"));
+  el.append(Object.assign(document.createElement("small"), { textContent: state.synth || synthCount < 2 ? ONE[p.c] : SYNTHS[p.s] }));  // the synth, when there is a choice
   draggable(el, id, onClick, onDouble);
+  el.addEventListener("contextmenu", e => openMenu(e, id));
   return el;
+}
+
+function star(p) {
+  const b = button(fav.has(p.i) ? "★" : "☆", e => { e.stopPropagation(); toggleFavourite(p.i); }, fav.has(p.i) ? "Retirer des favoris (F)" : "Ajouter aux favoris (F)");
+  b.className = `icon star${fav.has(p.i) ? " on" : ""}`; b.setAttribute("aria-pressed", fav.has(p.i));
+  b.addEventListener("pointerdown", e => e.stopPropagation());  // not a drag of the card
+  return b;
 }
 
 function panel() {
   const p = byId.get(state.sel), card = $("#card");
+  card.oncontextmenu = null;
   if (!p) {
+    card.className = "empty";
     card.replaceChildren(line("Clique sur un point pour écouter un preset. Les sons proches sur la carte se ressemblent."));
     $("#nearBox").hidden = true;
   } else {
-    const grab = document.createElement("div"), title = document.createElement("h2");
-    grab.id = "grab"; grab.title = takesDrop(p) ? `Glisse ce preset sur la fenêtre de ${host(p)}` : "";
-    title.textContent = p.n; title.className = playing === p.i ? "playing" : "";
-    grab.append(title, line(describe(p) + (p.au ? ` · ${p.au}` : "")), line(traits(p)));
-    if (p.w) grab.append(line(`À vérifier : ${p.w}`, "meta warn"));
-    grab.append(Object.assign(document.createElement("small"), { textContent: takesDrop(p)
-      ? `⇱ Glisse ce cadre sur ${host(p)} pour charger le preset`
-      : "Vital ne prend pas les presets glissés : « Copier le nom », puis dans Vital, clique sur le nom du preset en haut et colle-le (⌘V) dans la recherche." }));
-    draggable(grab, p.i, () => listen(p.i));
-    const actions = document.createElement("div"); actions.className = "row";
-    actions.append(
-      ...takesDrop(p) ? [] : [button("Copier le nom", () => copyName(p), "Pour le retrouver dans les presets de Vital")],
-      button("▶ Écouter", () => listen(p.i)),
-      button(fav.has(p.i) ? "★ Favori" : "☆ Favori", () => toggleFavourite(p.i), "Touche F"),
-      button("Afficher dans le Finder", () => sidus.reveal(p.i)),
-    );
-    card.replaceChildren(grab, actions);
+    const title = document.createElement("div"), name = document.createElement("h2");
+    card.className = takesDrop(p) ? "grab" : "";
+    card.title = takesDrop(p) ? `Glisse la fiche sur ${host(p)} pour charger le preset. Clic droit : plus d'options.` : "Clic droit : plus d'options.";
+    name.textContent = p.n; name.className = playing === p.i ? "playing" : "";
+    title.className = "title"; title.append(name, star(p));
+    card.replaceChildren(title, line(describe(p) + (p.au ? ` · ${p.au}` : "")));
+    if (p.w) card.append(line(`À vérifier : ${p.w}`, "meta warn"));
+    const hint = document.createElement("div"); hint.className = "hint";
+    if (takesDrop(p)) hint.append(`Glisse la fiche sur ${host(p)} pour charger le preset.`);
+    else {
+      const copy = button("Copier le nom", e => { e.stopPropagation(); copyName(p); }, "Pour le retrouver dans les presets de Vital");
+      copy.addEventListener("pointerdown", e => e.stopPropagation());
+      hint.append(copy, "puis colle-le dans la recherche de Vital.");
+    }
+    card.append(hint);
+    if (!card.dataset.ready) { draggable(card, () => state.sel, () => listen(state.sel)); card.dataset.ready = "1"; }
+    card.oncontextmenu = e => openMenu(e, p.i);
     $("#nearBox").hidden = false;
     const near = nearOf(p), filtered = P.some(q => !shown(q));
-    $("#nearTitle").textContent = `Proches de ${p.n}${filtered ? " (avec les filtres)" : ""}`;
-    $("#near").replaceChildren(...near.map((i, n) =>
-      item(i, compare(p, byId.get(i)), () => { cursor = n; mark(); listen(i); }, () => select(i))));
+    $("#nearTitle").textContent = filtered ? "Sons proches, avec les filtres" : "Sons proches";
+    $("#near").replaceChildren(...near.map((i, n) => item(i, () => { cursor = n; mark(); listen(i); }, () => select(i))));
     if (!near.length) $("#near").append(line("Aucun de ses 20 plus proches voisins ne passe les filtres."));
   }
   const searching = $("#query").value.trim() !== "";
   $("#foundBox").hidden = !searching;
   if (searching) {
-    $("#foundTitle").textContent = !found.length ? "Aucun preset trouvé" : found.length > MAX_FOUND ? `${found.length} résultats, les ${MAX_FOUND} premiers ici` : `${found.length} résultat${found.length > 1 ? "s" : ""}`;
-    $("#found").replaceChildren(...found.slice(0, MAX_FOUND).map((i, n) => item(i, "", () => { cursor = n; select(i); })));
+    $("#foundTitle").textContent = !found.length ? "Aucun preset trouvé" : found.length > MAX_FOUND ? `${found.length} résultats, les ${MAX_FOUND} premiers` : `${found.length} résultat${found.length > 1 ? "s" : ""}`;
+    $("#found").replaceChildren(...found.slice(0, MAX_FOUND).map((i, n) => item(i, () => { cursor = n; select(i); })));
   }
   mark();
 }
@@ -216,6 +216,7 @@ function mark() {
   document.querySelectorAll(".item").forEach(el => el.classList.toggle("playing", Number(el.dataset.id) === playing));
   [...listBox().children].forEach((el, n) => { el.classList.toggle("cursor", n === cursor); if (n === cursor) el.scrollIntoView({ block: "nearest" }); });
   const title = $("#card h2"); if (title) title.className = playing === state.sel ? "playing" : "";
+  $("#card").classList.toggle("playing", playing === state.sel);
 }
 function move(step) { const l = list(); if (!l.length) return; cursor = Math.max(0, Math.min(l.length - 1, cursor + step)); mark(); listen(l[cursor]); }
 
@@ -225,7 +226,8 @@ function chips() {
   $("#chips").replaceChildren(...Object.keys(KINDS).filter(c => counts[c]).map(c => {
     const b = document.createElement("button"), dotEl = document.createElement("i"), k = state.colors.indexOf(c);
     b.className = "chip"; if (k >= 0) dotEl.style.background = `var(--s${k + 1})`;
-    b.append(dotEl, `${KINDS[c]} ${counts[c]}`); b.setAttribute("aria-pressed", k >= 0); b.title = "Colorer ce type (3 au plus)";
+    b.append(dotEl, KINDS[c]);  // the counts are in the type menu
+    b.setAttribute("aria-pressed", k >= 0); b.title = `${counts[c]} presets. Clic : colorer ce type sur la carte (3 au plus)`;
     b.onclick = () => { const i = state.colors.indexOf(c); if (i >= 0) state.colors[i] = null; else { const free = state.colors.indexOf(null); state.colors[free < 0 ? 2 : free] = c; } chips(); draw(); save(); };
     return b;
   }));
@@ -233,6 +235,7 @@ function chips() {
 function filters() {
   const synths = {}; for (const p of P) synths[p.s] = (synths[p.s] || 0) + 1;
   const here = [2, 1, 3].filter(s => synths[s]);  // only the synths on the map
+  $("#synth").hidden = here.length < 2;  // one synth: nothing to choose
   $("#synth").replaceChildren(...[[0, "Tous"], ...here.map(s => [s, SYNTHS[s]])].map(([s, label]) => {
     const b = button(label, () => { state.synth = s; filters(); refilter(); }, s ? `${synths[s]} presets` : `${P.length} presets`);
     b.setAttribute("aria-pressed", state.synth === s); return b;
@@ -251,7 +254,6 @@ $("#kind").onchange = e => { state.kind = e.target.value === "*" ? null : e.targ
 $("#favOnly").onclick = () => { state.favOnly = !state.favOnly; favButton(); refilter(); };
 $("#query").oninput = () => { found = search($("#query").value); cursor = -1; panel(); draw(); };
 function showVolume(db) { $("#volumeText").textContent = `${Number(db) > 0 ? "+" : ""}${Number(db).toFixed(1).replace(".", ",")} dB`; }
-$("#stop").onclick = () => sidus.stop();
 $("#volume").oninput = e => { showVolume(e.target.value); sidus.setVolume(Number(e.target.value)); };
 
 // ---------------------------------------------------------------- the map's mouse
@@ -273,6 +275,7 @@ canvas.onpointermove = e => {
 };
 canvas.onpointerup = e => { const still = drag && !drag.moved; if (drag && drag.moved) save(); drag = null; if (still) { const id = nearest(e); if (id) select(id); } };
 canvas.onpointercancel = () => { drag = null; };
+canvas.addEventListener("contextmenu", e => { const id = nearest(e); if (id) { select(id, { play: false }); openMenu(e, id); } else e.preventDefault(); });
 canvas.onpointerleave = () => { tip.style.display = "none"; hoverId = 0; };
 $("#in").onclick = () => zoom(1.6); $("#out").onclick = () => zoom(1 / 1.6); $("#reset").onclick = () => zoom(1e-9);
 function miniGo(e) { if (!(e.buttons & 1)) return; const b = mini.getBoundingClientRect(), size = mini.clientWidth, s = (size - 8) / Math.max(box.w, box.h); state.view.cx = box.x + (e.clientX - b.left - size / 2) / s; state.view.cy = box.y - (e.clientY - b.top - size / 2) / s; draw(); }
@@ -283,9 +286,11 @@ mini.onpointerup = () => save();
 // ---------------------------------------------------------------- keyboard
 document.addEventListener("keydown", e => {
   const typing = e.target === $("#query");
+  if (!$("#menu").hidden) { menuKey(e); return; }
+  if (!$("#sheet").hidden) { if (e.key === "Escape") closeSheet(); return; }
   if (e.key === "Escape") { if ($("#query").value) { $("#query").value = ""; found = []; cursor = -1; panel(); draw(); } else e.target.blur?.(); return; }
   if (typing && !["ArrowDown", "ArrowUp", "Enter"].includes(e.key)) return;
-  if (!typing && e.target.matches("input, select")) return;
+  if (!typing && e.target.matches?.("input, select")) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const l = list();
   const actions = {
@@ -295,6 +300,7 @@ document.addEventListener("keydown", e => {
     ArrowLeft: back,
     f: () => toggleFavourite(cursor >= 0 ? l[cursor] : state.sel), F: () => toggleFavourite(cursor >= 0 ? l[cursor] : state.sel),  // the one being heard
     "/": () => $("#query").focus(),
+    "?": help,
     " ": () => { if (playing) sidus.stop(); else listen(cursor >= 0 ? l[cursor] : state.sel); },
   };
   if (actions[e.key]) { e.preventDefault(); actions[e.key](); }
@@ -323,6 +329,90 @@ async function copyName(p) {
   flash(name ? `« ${name} » copié. Dans Vital, clique sur le nom du preset en haut, puis colle-le (⌘V) dans la recherche.` : "Copie impossible", 8000);
 }
 
+// ---------------------------------------------------------------- menus: right click on a preset, and ⋯
+function menu(x, y, entries) {
+  const m = $("#menu");
+  m.replaceChildren(...entries.map(entry => {
+    if (!entry) return document.createElement("hr");
+    const [text, action, disabled] = entry, b = button(text, () => { closeMenu(); action(); });
+    b.setAttribute("role", "menuitem"); b.disabled = !!disabled; return b;
+  }));
+  m.hidden = false;
+  m.style.left = Math.max(4, Math.min(x, innerWidth - m.offsetWidth - 4)) + "px";
+  m.style.top = Math.max(4, Math.min(y, innerHeight - m.offsetHeight - 4)) + "px";
+  m.querySelector("button:not(:disabled)")?.focus();
+  tip.style.display = "none";
+}
+function closeMenu() { $("#menu").hidden = true; }
+function menuKey(e) {
+  const items = [...$("#menu").querySelectorAll("button:not(:disabled)")], at = items.indexOf(document.activeElement);
+  if (e.key === "Escape") { e.preventDefault(); closeMenu(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus(); }
+  // Enter and Space press the focused button by themselves
+}
+// No web page menu (Reload…) in a plug-in window: the text fields keep theirs, for pasting.
+document.addEventListener("contextmenu", e => { if (!e.target.closest("input")) e.preventDefault(); });
+document.addEventListener("pointerdown", e => { if (!$("#menu").hidden && !$("#menu").contains(e.target)) closeMenu(); }, true);
+addEventListener("blur", closeMenu);
+addEventListener("resize", closeMenu);
+$("aside").addEventListener("scroll", closeMenu);
+
+function openMenu(e, id) {
+  e.preventDefault(); e.stopPropagation();
+  const p = byId.get(id); if (!p) return;
+  menu(e.clientX, e.clientY, [
+    ["Afficher dans le Finder", () => sidus.reveal(id)],
+    ["Copier le nom", () => copyName(p)],
+    null,
+    [fav.has(id) ? "Retirer des favoris" : "Ajouter aux favoris", () => toggleFavourite(id)],
+  ]);
+}
+let refreshing = false;  // a refresh is running: the map cannot be reorganised meanwhile
+$("#more").onclick = () => {
+  const b = $("#more").getBoundingClientRect();
+  menu(b.right - 220, b.bottom + 4, [["Réorganiser la carte…", reorganise, refreshing], null, ["Aide et raccourcis", help]]);
+};
+
+function sheet(title, ...content) {
+  const body = $("#sheetBody"), h = document.createElement("h2");
+  h.textContent = title; body.replaceChildren(h, ...content);
+  $("#sheet").hidden = false;
+  body.querySelector(".primary, button")?.focus();
+}
+function closeSheet() { $("#sheet").hidden = true; }
+$("#sheet").onclick = e => { if (e.target === $("#sheet")) closeSheet(); };
+const paragraph = text => Object.assign(document.createElement("p"), { textContent: text });
+const actions = (...buttons) => { const row = document.createElement("div"); row.className = "row"; row.append(...buttons); return row; };
+
+function reorganise() {
+  const go = button("Réorganiser", () => { closeSheet(); startRefresh(true, true); });
+  go.className = "primary";
+  sheet("Réorganiser la carte",
+    paragraph("Les nouveaux presets se placent près des sons qui leur ressemblent, sans bouger les autres. Après de nombreux ajouts, la carte peut être réorganisée."),
+    paragraph("Toute la carte est alors recalculée en partant des positions actuelles : la plupart des points bougent à peine, les mal placés trouvent leur vraie place. Environ 10 s, plus le rendu des presets nouveaux."),
+    actions(button("Annuler", closeSheet), go));
+}
+
+const HELP = [
+  ["Clic sur un point", "écouter le preset et voir les sons proches"],
+  ["Glisser la fiche", "charger le preset dans Serum"],
+  ["Clic droit", "Finder, copier le nom, favori"],
+  ["Maj + survol", "écouter au passage"],
+  ["Molette, glisser", "zoomer, se déplacer"],
+  ["↑ ↓", "parcourir la liste en écoutant"],
+  ["Entrée ou →", "passer au preset entendu"],
+  ["←", "revenir au précédent"],
+  ["Espace", "arrêter ou réécouter"],
+  ["F", "favori"],
+  ["/", "chercher ; Échap pour effacer"],
+];
+function help() {
+  const list = document.createElement("dl");
+  for (const [keys, what] of HELP) list.append(Object.assign(document.createElement("dt"), { textContent: keys }), Object.assign(document.createElement("dd"), { textContent: what }));
+  sheet("Aide", list, paragraph("Vital ne prend pas les presets glissés : copie le nom, puis colle-le dans la recherche des presets de Vital."),
+    actions(button("Fermer", closeSheet)));
+}
+
 // ---------------------------------------------------------------- start
 async function poll() {
   const s = await sidus.status();
@@ -341,7 +431,7 @@ async function loadMap() {
     sidus.log(`map not loaded: ${error}`);
     return false;
   }
-  P = map.points; byId = new Map();
+  P = map.points; byId = new Map(); synthCount = new Set(P.map(p => p.s)).size;
   for (const p of P) { byId.set(p.i, p); p.haystack = plain([p.n, p.p, p.au, KINDS[p.c], ONE[p.c], SYNTHS[p.s], ...p.t].join(" ")); }
   const xs = P.map(p => p.x), ys = P.map(p => p.y), [a, b, c, d] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   box = P.length ? { x: (a + b) / 2, y: (c + d) / 2, w: b - a || 1, h: d - c || 1 } : { x: .5, y: .5, w: 1, h: 1 };
@@ -374,7 +464,7 @@ function showRefresh(s) {
   const asking = state_ === "confirm" && !later;
   show(bar, s.running); show($("#refreshStop"), s.running); show($("#refreshGo"), !s.running && !asking);
   show($("#refreshYes"), asking); show($("#refreshLater"), asking);
-  $("#reorganise").disabled = s.running;
+  refreshing = !!s.running;
   if (s.running) {
     const step = STEPS[s.step] || "Préparation…";
     if (s.step === "render" && s.total) {
@@ -394,12 +484,12 @@ function showRefresh(s) {
     text.textContent = later ? "" : `${plural(s.to_render, "preset", "presets")} à rendre, environ ${minutes(s.estimate_s)}. Lancer maintenant ?`;
   } else if (state_ === "done") {
     const news = (s.added || []).length, gone = s.found ? s.found.missing : 0, failed = s.rendered ? s.rendered.failed : 0;
-    const parts = s.reorganise ? ["Carte réorganisée"] : firstMap(s) ? [`Carte construite : ${plural(news, "preset", "presets")}`]
-      : [news ? `${plural(news, "nouveau preset", "nouveaux presets")} sur la carte` : "Carte à jour"];
+    // Said only when there is something to say: the map's size is already in its corner.
+    const parts = s.reorganise ? ["Carte réorganisée"] : news && !firstMap(s) ? [`${plural(news, "nouveau preset", "nouveaux presets")} sur la carte`] : [];
     if (gone) parts.push(`${plural(gone, "retiré", "retirés")} (fichier disparu)`);
     if (failed) parts.push(`${plural(failed, "en échec", "en échec")} au rendu`);
     text.textContent = parts.join(", ");
-    text.title = `Dernier rafraîchissement : ${when(s.finished)}`;
+    $("#refreshGo").title = `Rafraîchir : ajoute à la carte les presets nouveaux ou modifiés. Dernier rafraîchissement : ${when(s.finished)}`;
   } else if (state_ === "failed") {
     text.textContent = "Le rafraîchissement a échoué."; text.className = "bad";
     text.title = `${s.message || ""}\nDétails : data/logs/refresh.log`;
@@ -439,17 +529,6 @@ $("#refreshYes").onclick = () => startRefresh(false, true);
 $("#refreshLater").onclick = () => { later = true; pollRefresh(); };
 $("#refreshStop").onclick = async () => { await sidus.stopRefresh(); pollRefresh(); };
 $("#newOnly").onclick = () => { state.newOnly = !state.newOnly; $("#newOnly").setAttribute("aria-pressed", state.newOnly); refilter(); };
-$("#reorganise").onclick = () => {
-  $("#reorganise").hidden = true; $("#reorganiseAsk").hidden = false;
-  $("#reorganiseText").textContent = "Toute la carte est recalculée en partant des positions actuelles : la plupart des points bougent à peine, les mal placés trouvent leur vraie place. Environ 10 s, plus le rendu des presets nouveaux.";
-};
-function reorganiseAsked(go) {
-  $("#reorganise").hidden = false; $("#reorganiseAsk").hidden = true;
-  $("#reorganiseText").textContent = "Les nouveaux presets se placent près des sons qui leur ressemblent, sans bouger les autres. Après de nombreux ajouts, la carte peut être réorganisée.";
-  if (go) startRefresh(true, true);
-}
-$("#reorganiseYes").onclick = () => reorganiseAsked(true);
-$("#reorganiseNo").onclick = () => reorganiseAsked(false);
 
 // ---------------------------------------------------------------- first launch: no map yet
 const STARTING_MS = 30000;  // a first launch that has not shown up by then has failed to start
