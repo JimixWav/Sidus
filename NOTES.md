@@ -745,3 +745,20 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
 - `map.json` passe au format 2 : `w` est la raison du rendu en anglais (`renders.reason`), traduite par la page
   (`words-fr.js`, même table que `sidus.reasons`). Une carte au format 1 garde ses raisons en français jusqu'au
   prochain « Rafraîchir ».
+
+### Phase 8 : essais du `.pkg` 0.2.0 dans des maisons de test (2026-12-13, 20 h 58 – 21 h 20)
+- `dist/Sidus-0.2.0.pkg` déplié dans le dossier temporaire de la session, puis `sidus.setup` lancé comme le plugin
+  0.2.0 le lance (`env -i`, HOME et SIDUS_HOME de test, tous les synthés passés, vides quand absents), sur
+  `data/sample/serum2` (23 fichiers) et `data/sample/vital` (20 presets) :
+  - aucun synthé : sortie 1 en 2 s, « neither Serum 2 nor Vital: nothing to put on a map », rien d'écrit (pas de
+    dossier de données). Le plugin n'en arrive pas là : son accueil désactive le bouton et dit quoi installer ;
+  - Serum 2 seul : 172 s, carte de 12 points (les 11 `.fxp` écartés faute de Serum 1, comme avant), `[vital]` vide ;
+  - Vital seul : 340 s, carte de 20 points, `[serum2]` vide ;
+  - les deux : 158 s, carte de 32 points (12 Serum 2, 20 Vital).
+  Cartes au format 2, aucun voisin vers un preset absent.
+- « Rafraîchir » sur la maison « Serum 2 seul », comme le plugin 0.2.0 le lance : Vital installé depuis → 20 s,
+  20 nouveaux, carte de 32 points et `[vital]` rempli ; Vital parti → 1 s, carte revenue à 12 points, `[vital]` vide.
+- Les 43 fichiers d'essai sont inchangés (date et taille, avant et après). Maisons de test supprimées ensuite (7,5 Go).
+- Paquet final reconstruit avec en plus le message « Carte à jour » de la page : partie Python identique à celle
+  essayée (empreintes du code de `sidus.whl`, `requirements.lock`, `model.json`, `config.default.toml`), tests du
+  plugin verts, signature valide, identifiant « Smap » gardé. 33 Mo, sha256 `034b37e0…d9a9711c`.

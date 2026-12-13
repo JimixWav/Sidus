@@ -325,3 +325,13 @@ anglais et français quand il est en français ; l'utilisateur valide la nouvell
   carte de 2 111 presets construite seule en 21 min, glisser vers Serum réussi. Défaut trouvé (trois premiers
   lancements pour trois clics, deux plantés) et corrigé dans `dist/Sidus-0.1.1.pkg`. Reste pour finir 7a : un essai
   sur un autre Mac et dans un autre logiciel que FL. 7b (Windows) : à faire
+- Phase 8 : en cours, lancée le 2026-12-13 à la demande de l'utilisateur (« Oui, lance »). 8a : Serum 2 seul, Vital
+  seul ou les deux ; le plugin donne les synthés trouvés à chaque lancement, « Rafraîchir » compris ; un synthé qui
+  part emporte ses presets de la carte ; l'accueil dit quoi installer sans aucun des deux. 8b : page sombre et
+  épurée (une barre, fiche à glisser avec l'étoile, clic droit Finder / Copier le nom / favori, menu ⋯ pour
+  Réorganiser et l'aide, touche ?), captures envoyées à l'utilisateur. 8c : anglais, ou français quand FL est en
+  français (réglage lu dans `reg.xml`, NOTES.md), sinon la langue du Mac ; README.md en anglais à côté du LISEZMOI.
+  8d : `dist/Sidus-0.2.0.pkg` (33 Mo), essayé ici dans des maisons de test : Serum 2 seul, Vital seul et les
+  deux construisent leur carte, aucun synthé s'arrête net ; « Rafraîchir » ajoute Vital installé après coup puis
+  le retire quand il part (NOTES.md). Reste pour finir la phase : l'essai de l'utilisateur dans FL, en français
+  puis en anglais, et son avis sur la nouvelle interface
