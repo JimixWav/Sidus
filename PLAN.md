@@ -339,4 +339,7 @@ anglais et français quand il est en français ; l'utilisateur valide la nouvell
   est réinstallé quand les bibliothèques ne changent pas, 4 s au lieu d'une minute ; la barre montre la mise à jour). Essai
   de l'utilisateur dans FL le même soir : 0.2.1 installée, ⟳ réussi, carte de 2 360 presets au format 2. Guide des
   testeurs écrit (document à part) ; AU 0.2.1 validée par `auval -strict`. Reste de 7a : un essai dans un autre
-  logiciel que FL et sur un autre Mac, par des testeurs
+  logiciel que FL et sur un autre Mac, par des testeurs. Dépôt prêt à publier le même jour, à la demande de
+  l'utilisateur (« prépare-moi un dépôt public sur Github ») : README avec Vital, captures, l'idée venue du Nebula
+  picker de FL, Windows prévu et ouvert aux contributeurs ; modèles de tickets (compte rendu de test, problème) ;
+  CHANGELOG. Historique et `.pkg` relus : aucun nom, e-mail ni preset. Publication : sur feu vert de l'utilisateur

@@ -676,7 +676,7 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
 ### Où le plugin trouve Vital
 - `Vital.vst3` dans `/Library/Audio/Plug-Ins/VST3/` puis `~/Library/Audio/Plug-Ins/VST3/`.
 - Ses presets : `data_directory` de `~/Library/Application Support/vital/Vital.config` (un objet JSON ; ici
-  `/Users/Jimix/Music/Vital`, lu seul par `python3 -c`, sans afficher le reste du fichier qui contient le compte
+  `~/Music/Vital`, lu seul par `python3 -c`, sans afficher le reste du fichier qui contient le compte
   Vital), sinon `~/Music/Vital`. Seule cette clé est lue (`Setup::vitalDataDirectory`), rien n'est écrit ni journalisé.
 - Sans `Vital.vst3`, pas de presets Vital, même si le dossier existe. Vital trouvé : `--vital-vst3` et
   `--vital-presets` passés à `sidus.setup`, qui les écrit sous `[vital]` et ajoute le dossier aux dossiers protégés

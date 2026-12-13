@@ -5,7 +5,7 @@ counts. You can write in English or in French.
 
 ## Report a problem or share an idea
 
-Open an issue with:
+Open an issue. The **Test report** and **Problem** templates ask for what helps; otherwise, give:
 
 - your Mac (chip, macOS version), your DAW and its version, Sidus' version;
 - what you did, what you expected, what happened;
