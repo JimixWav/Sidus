@@ -762,3 +762,15 @@ plus dense). Le recalcul à partir des anciennes positions sert au bouton « Ré
 - Paquet final reconstruit avec en plus le message « Carte à jour » de la page : partie Python identique à celle
   essayée (empreintes du code de `sidus.whl`, `requirements.lock`, `model.json`, `config.default.toml`), tests du
   plugin verts, signature valide, identifiant « Smap » gardé. 33 Mo, sha256 `034b37e0…d9a9711c`.
+
+### Essai de la 0.2.0 dans FL par l'utilisateur (2026-12-13 soir, journaux lus sans rien changer)
+- Paquet final installé par-dessus la 0.1.3 (plugin daté 21 h 13 min 05 s, version 0.2.0, contient le message
+  « Carte à jour »). L'utilisateur : « Ça marche ».
+- `plugin.log` : « 21:15:13 language fr (host FL Studio, Mac fr-CH) », glissers de « Reese1 » réussis à 21 h 17,
+  puis FL passé en anglais et relancé : « 21:19:52 language en (host FL Studio, Mac fr-CH) ».
+- `refresh.log` : un clic sur ⟳ à 21 h 16 min 33 s lance `sidus.setup`, qui refait tout l'environnement Python,
+  car l'empreinte de `sidus.whl` a changé avec la version (`venv --clear`, puis les 56 bibliothèques depuis le cache
+  de pip). Arrêté à 21 h 16 min 43 s (39 sur 56) : `state: stopped`. Rien de cassé : la marque de fin est effacée avant
+  de vider l'environnement, donc le prochain lancement le refait. Pendant ce temps, la barre de la carte ne dit que
+  « Préparation… » (les étapes `python` et `model` n'ont de texte que sur l'accueil). La carte reste au format 1
+  (raisons « à vérifier » en français) jusqu'à un rafraîchissement mené au bout.
