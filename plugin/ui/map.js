@@ -510,6 +510,7 @@ async function pollRefresh() {
   if (finished && finished !== seenFinished) {
     showRefresh(s); await reloadMap(s.reorganise);
     if ((s.added || []).length && !s.reorganise) flash(say("newFlash", s.added.length));
+    else if (!s.reorganise && !(s.found && s.found.missing)) flash(say("upToDate"));  // the bar says nothing then
   }
   if (finished) seenFinished = finished;
   showRefresh(s);

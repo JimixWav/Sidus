@@ -33,7 +33,9 @@ const sidus = (() => {
     const steps = [["index", 0], ...Array.from({ length: 21 }, (_, i) => ["render", i]), ["analyze", 0], ["map", 0]];
     fake = { state: "running", running: true, started: new Date().toISOString(), reorganise, step: "index" };
     steps.forEach(([step, done], i) => setTimeout(() => { if (fake.running) Object.assign(fake, { step, done, total: 20 }); }, 250 * i));
-    setTimeout(() => { if (fake.running) fake = { state: "done", running: false, reorganise, added: reorganise ? [] : [1, 2, 3], found: { new: 3, updated: 0, missing: 1 }, rendered: { ok: 3, flagged: 0, failed: 0 }, finished: new Date().toISOString() }; }, 250 * steps.length);
+    // `?nothing`: a refresh that finds nothing new.
+    const nothing = new URLSearchParams(location.search).has("nothing");
+    setTimeout(() => { if (fake.running) fake = { state: "done", running: false, reorganise, added: reorganise || nothing ? [] : [1, 2, 3], found: nothing ? { new: 0, updated: 0, missing: 0 } : { new: 3, updated: 0, missing: 1 }, rendered: { ok: 3, flagged: 0, failed: 0 }, finished: new Date().toISOString() }; }, 250 * steps.length);
   }
   // The first launch, for `?first`: Python, model, then a refresh of 20 presets.
   const first = new URLSearchParams(location.search).has("first");

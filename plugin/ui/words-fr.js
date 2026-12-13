@@ -76,7 +76,7 @@
   progress: (done, total) => `${num(done)} sur ${count(total, "preset", "presets")}`,
   left: time => `, encore ${time}`,
   confirm: (n, time) => `${count(n, "preset", "presets")} à rendre, environ ${time}. Lancer maintenant ?`,
-  reorganised: "Carte réorganisée",
+  reorganised: "Carte réorganisée", upToDate: "Carte à jour : aucun nouveau preset.",
   newOnMap: n => `${count(n, "nouveau preset", "nouveaux presets")} sur la carte`,
   gone: n => `${count(n, "retiré", "retirés")} (fichier disparu)`,
   failedRender: n => `${num(n)} en échec au rendu`,

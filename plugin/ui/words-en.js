@@ -76,7 +76,7 @@
   progress: (done, total) => `${num(done)} of ${count(total, "preset", "presets")}`,
   left: time => `, ${time} left`,
   confirm: (n, time) => `${count(n, "preset", "presets")} to render, about ${time}. Start now?`,
-  reorganised: "Map reorganised",
+  reorganised: "Map reorganised", upToDate: "Map up to date: no new preset.",
   newOnMap: n => `${count(n, "new preset", "new presets")} on the map`,
   gone: n => `${num(n)} removed (file gone)`,
   failedRender: n => `${num(n)} failed to render`,
